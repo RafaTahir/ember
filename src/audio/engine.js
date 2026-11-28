@@ -34,6 +34,7 @@ export class AudioEngine {
     this.pending = [];
     this.replay = new Map();
     this.onBar = null;
+    this.onReplay = null;
     this.startTime = 0;
     this.lastBar = -1;
     this.muted = false;
@@ -190,7 +191,11 @@ export class AudioEngine {
     if (lv.heart > 0.01 && (s === 0 || s === 1)) this.heartbeat(t, s === 0 ? 1 : 0.6);
 
     const rep = this.replay.get(step);
-    if (rep !== undefined) this.bell(midi(rep), t, 0.9, 'choir', 2.4);
+    if (rep !== undefined) {
+      this.bell(midi(rep), t, 0.9, 'choir', 2.4);
+      const delay = Math.max(0, (t - this.ctx.currentTime) * 1000);
+      setTimeout(() => this.onReplay && this.onReplay(rep), delay);
+    }
   }
 
   tone(type, freq, t, dur, peak, dest, attack = 0.01, detune = 0) {

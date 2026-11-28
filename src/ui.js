@@ -1,0 +1,100 @@
+const SERIF = "Georgia, 'Times New Roman', serif";
+const SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const CREAM = '#ffe6b8';
+
+function make(tag, css, text) {
+  const e = document.createElement(tag);
+  Object.assign(e.style, css);
+  if (text) e.textContent = text;
+  document.body.appendChild(e);
+  return e;
+}
+
+const overlay = (extra) => ({
+  position: 'fixed', inset: '0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+  color: CREAM, fontFamily: SERIF, textAlign: 'center', opacity: '0', pointerEvents: 'none', transition: 'opacity 1.6s ease', zIndex: '10',
+  ...extra,
+});
+
+export function createUI({ onToggleMute, onResume, onRestart }) {
+  const whisper = make('div', {
+    position: 'fixed', left: '0', right: '0', bottom: 'calc(12vh + env(safe-area-inset-bottom))', padding: '0 6vw', textAlign: 'center',
+    color: CREAM, fontFamily: SERIF, fontStyle: 'italic', fontSize: 'clamp(1.05rem, 3vw, 1.7rem)', letterSpacing: '0.06em',
+    opacity: '0', transition: 'opacity 1.4s ease', pointerEvents: 'none', textShadow: '0 0 18px rgba(255,160,70,0.6)',
+  });
+  whisper.setAttribute('aria-live', 'polite');
+
+  const hintEl = make('div', {
+    position: 'fixed', left: '0', right: '0', bottom: 'calc(21vh + env(safe-area-inset-bottom))', padding: '0 8vw', textAlign: 'center',
+    color: 'rgba(255,230,184,0.75)', fontFamily: SANS, fontSize: 'clamp(0.7rem, 1.8vw, 0.9rem)', letterSpacing: '0.24em', textTransform: 'uppercase',
+    opacity: '0', transition: 'opacity 1s ease', pointerEvents: 'none',
+  });
+
+  const muteBtn = make('button', {
+    position: 'fixed', top: 'calc(14px + env(safe-area-inset-top))', right: 'calc(14px + env(safe-area-inset-right))', zIndex: '20',
+    background: 'rgba(11,10,20,0.35)', color: CREAM, border: '1px solid rgba(255,230,184,0.35)', borderRadius: '999px',
+    padding: '8px 16px', fontFamily: SANS, fontSize: '0.72rem', letterSpacing: '0.18em', textTransform: 'uppercase',
+    cursor: 'pointer', opacity: '0', pointerEvents: 'none', transition: 'opacity 1.2s ease', touchAction: 'manipulation',
+  }, 'sound on');
+  muteBtn.setAttribute('aria-pressed', 'false');
+  muteBtn.setAttribute('aria-label', 'Toggle sound');
+  muteBtn.addEventListener('click', () => onToggleMute());
+
+  const pauseEl = make('div', overlay({ background: 'rgba(11,10,20,0.78)', transition: 'opacity 0.4s ease', cursor: 'pointer', zIndex: '30' }));
+  pauseEl.innerHTML = '<div style="font-size:clamp(1.6rem,5vw,3rem);letter-spacing:0.14em">paused</div><div style="margin-top:1em;font-family:' + SANS + ';font-size:0.8rem;letter-spacing:0.22em;text-transform:uppercase;opacity:0.7">tap to continue</div>';
+  pauseEl.addEventListener('click', () => onResume());
+
+  const endEl = make('div', overlay({ background: 'radial-gradient(circle at 50% 60%, rgba(255,170,80,0.16), rgba(11,10,20,0.88) 70%)', zIndex: '25' }));
+  const endTitle = document.createElement('div');
+  Object.assign(endTitle.style, { fontSize: 'clamp(2.2rem, 8vw, 5rem)', letterSpacing: '0.12em' });
+  endTitle.textContent = 'Ember Home';
+  const endLine = document.createElement('div');
+  Object.assign(endLine.style, { marginTop: '1.2em', fontStyle: 'italic', fontSize: 'clamp(1rem, 2.6vw, 1.5rem)', opacity: '0.9', padding: '0 8vw' });
+  endLine.textContent = 'the light was never only yours. pass it on.';
+  const endCount = document.createElement('div');
+  Object.assign(endCount.style, { marginTop: '1.6em', fontFamily: SANS, fontSize: '0.78rem', letterSpacing: '0.22em', textTransform: 'uppercase', opacity: '0.6' });
+  const endBtn = document.createElement('button');
+  endBtn.textContent = 'carry it again';
+  Object.assign(endBtn.style, {
+    marginTop: '2.4em', background: 'transparent', color: CREAM, border: '1px solid rgba(255,230,184,0.45)', borderRadius: '999px',
+    padding: '12px 26px', fontFamily: SANS, fontSize: '0.78rem', letterSpacing: '0.22em', textTransform: 'uppercase', cursor: 'pointer', touchAction: 'manipulation',
+  });
+  endBtn.addEventListener('click', () => onRestart());
+  endEl.append(endTitle, endLine, endCount, endBtn);
+
+  let whisperTimer = 0;
+  let hintTimer = 0;
+
+  return {
+    say(text, ms = 4200) {
+      whisper.textContent = text;
+      whisper.style.opacity = '1';
+      clearTimeout(whisperTimer);
+      whisperTimer = setTimeout(() => (whisper.style.opacity = '0'), ms);
+    },
+    hint(text, ms = 6500) {
+      hintEl.textContent = text;
+      hintEl.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => (hintEl.style.opacity = '0'), ms);
+    },
+    showControls() {
+      muteBtn.style.opacity = '1';
+      muteBtn.style.pointerEvents = 'auto';
+    },
+    setMuted(m) {
+      muteBtn.textContent = m ? 'sound off' : 'sound on';
+      muteBtn.setAttribute('aria-pressed', String(m));
+    },
+    setPaused(p) {
+      pauseEl.style.opacity = p ? '1' : '0';
+      pauseEl.style.pointerEvents = p ? 'auto' : 'none';
+    },
+    showEnd(count) {
+      endCount.textContent = count === 1 ? 'you carried 1 light' : 'you carried ' + count + ' lights';
+      endEl.style.opacity = '1';
+      endEl.style.pointerEvents = 'auto';
+      muteBtn.style.opacity = '0';
+    },
+  };
+}

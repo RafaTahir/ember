@@ -1,28 +1,40 @@
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect } from 'postprocessing';
 import { AudioEngine, actForBar, TOTAL_BARS, RELEASE_BAR } from './audio/engine.js';
+import { createWorld } from './world.js';
+import { createSparks, buzz, dotTexture } from './fx.js';
+import { createUI } from './ui.js';
 
 const canvas = document.getElementById('game');
 const title = document.getElementById('title');
+const coarse = window.matchMedia('(pointer: coarse)').matches;
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const debug = new URLSearchParams(location.search).has('debug');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+let pixelRatio = Math.min(window.devicePixelRatio, coarse ? 1.5 : 2);
+renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0b0a14, 0.045);
-scene.background = new THREE.Color(0x0b0a14);
+scene.fog = new THREE.FogExp2(0x2a1c30, 0.05);
 
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 camera.position.set(0, 1.2, 6);
 
-const bloom = new BloomEffect({ intensity: 1.6, luminanceThreshold: 0.35, luminanceSmoothing: 0.4, mipmapBlur: true, radius: 0.8 });
+const bloom = new BloomEffect({ intensity: reduce ? 0.9 : 1.5, luminanceThreshold: 0.55, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.8 });
 const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.6 });
-const composer = new EffectComposer(renderer, { multisampling: 4 });
+const composer = new EffectComposer(renderer, { multisampling: coarse ? 0 : 4 });
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new EffectPass(camera, bloom, vignette));
 
 const ambient = new THREE.HemisphereLight(0xffd9a0, 0x1a1030, 0.5);
 scene.add(ambient);
-const flame = new THREE.PointLight(0xffa24a, 18, 22, 2);
+const sunLight = new THREE.DirectionalLight(0xffc890, 1.0);
+sunLight.position.set(-18, 26, -30);
+scene.add(sunLight);
+const flame = new THREE.PointLight(0xffa24a, 18, 24, 2);
 scene.add(flame);
 
 const lantern = new THREE.Mesh(
@@ -31,15 +43,15 @@ const lantern = new THREE.Mesh(
 );
 scene.add(lantern);
 
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, vignette));
+const world = createWorld(scene, camera);
+const sparks = createSparks(scene, 700);
 
 const ACTS = {
-  dawn:    { sky: 0x2a1c30, fog: 0.05,  orb: 0xffd29a, amb: 0.6, stems: { box: 0.9, pad: 0.35, wind: 0.08 } },
-  play:    { sky: 0x3b6a8a, fog: 0.028, orb: 0xffe27a, amb: 1.1, stems: { box: 0.35, pad: 0.5, harp: 0.8, bass: 0.7, kick: 0.45, wind: 0.05 } },
-  autumn:  { sky: 0x6a3a22, fog: 0.04,  orb: 0xff9a4a, amb: 0.75, stems: { box: 0.3, pad: 0.55, strings: 0.7, harp: 0.35, bass: 0.45, wind: 0.2 } },
-  winter:  { sky: 0x0e1a33, fog: 0.07,  orb: 0xa8d4ff, amb: 0.3, stems: { heart: 0.9, wind: 0.35, pad: 0.12 } },
-  release: { sky: 0x4a2a5a, fog: 0.02,  orb: 0xfff0c0, amb: 1.2, stems: { box: 0.5, pad: 0.6, harp: 0.6, strings: 0.8, choir: 0.9, bass: 0.5, wind: 0.05 } },
+  dawn:    { fog: 0.02,  amb: 0.5, ambCol: 0x9a8aa8, li: 0.5, lc: 0xff9a70, orb: 0xffd29a, stems: { box: 0.9, pad: 0.35, wind: 0.08 } },
+  play:    { fog: 0.007, amb: 1.2, ambCol: 0xcfe6ff, li: 2.4, lc: 0xfff0c8, orb: 0xffe27a, stems: { box: 0.35, pad: 0.5, harp: 0.8, bass: 0.7, kick: 0.45, wind: 0.05 } },
+  autumn:  { fog: 0.016, amb: 0.8, ambCol: 0xffc38a, li: 1.8, lc: 0xff9a50, orb: 0xff9a4a, stems: { box: 0.3, pad: 0.55, strings: 0.7, harp: 0.35, bass: 0.45, wind: 0.2 } },
+  winter:  { fog: 0.024, amb: 0.55, ambCol: 0x7a9ad0, li: 0.7, lc: 0x9ec8ff, orb: 0xa8d4ff, stems: { heart: 0.9, wind: 0.35, pad: 0.12 } },
+  release: { fog: 0.01,  amb: 1.2, ambCol: 0xffd6ec, li: 2.2, lc: 0xffd8a0, orb: 0xfff0c0, stems: { box: 0.5, pad: 0.6, harp: 0.6, strings: 0.8, choir: 0.9, bass: 0.5, wind: 0.05 } },
 };
 
 const WHISPERS = [
@@ -56,31 +68,48 @@ const WHISPERS = [
   [86, 'pass it on'],
 ];
 
-const whisper = document.createElement('div');
-Object.assign(whisper.style, {
-  position: 'fixed', left: '0', right: '0', bottom: '12vh', textAlign: 'center', color: '#ffe6b8',
-  fontFamily: "Georgia, 'Times New Roman', serif", fontStyle: 'italic', fontSize: 'clamp(1rem, 3vw, 1.6rem)',
-  letterSpacing: '0.06em', opacity: '0', transition: 'opacity 1.4s ease', pointerEvents: 'none', textShadow: '0 0 18px rgba(255,160,70,0.6)',
-});
-whisper.setAttribute('aria-live', 'polite');
-document.body.appendChild(whisper);
-
-let whisperTimer = 0;
-function say(text) {
-  whisper.textContent = text;
-  whisper.style.opacity = '1';
-  clearTimeout(whisperTimer);
-  whisperTimer = setTimeout(() => (whisper.style.opacity = '0'), 4200);
-}
-
 const audio = new AudioEngine();
-const input = { x: 0, y: 0, hold: false, tx: 0, ty: 0, pointer: false };
+let paused = false;
+let started = false;
+
+const ui = createUI({
+  onToggleMute: () => {
+    audio.setMuted(!audio.muted);
+    ui.setMuted(audio.muted);
+  },
+  onResume: () => setPaused(false),
+  onRestart: () => location.reload(),
+});
+
+function setPaused(p) {
+  if (!started || p === paused) return;
+  paused = p;
+  ui.setPaused(p);
+  if (audio.ctx) (p ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setPaused(true);
+});
+window.addEventListener('blur', () => setPaused(true));
+
+const input = { hold: false, tx: 0, ty: 0, pointer: false };
 const keys = new Set();
 
 window.addEventListener('keydown', (e) => {
-  keys.add(e.key.toLowerCase());
-  if (e.key === ' ') input.hold = true;
-  if (e.key.toLowerCase() === 'm') audio.setMuted(!audio.muted);
+  const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'p') {
+    setPaused(!paused);
+    return;
+  }
+  keys.add(k);
+  if (e.key === ' ') {
+    input.hold = true;
+    e.preventDefault();
+  }
+  if (k === 'm') {
+    audio.setMuted(!audio.muted);
+    ui.setMuted(audio.muted);
+  }
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.key.toLowerCase());
@@ -90,13 +119,23 @@ function pointerToTarget(e) {
   input.tx = (e.clientX / window.innerWidth) * 2 - 1;
   input.ty = -((e.clientY / window.innerHeight) * 2 - 1);
 }
-canvas.addEventListener('pointerdown', (e) => { input.pointer = true; input.hold = true; pointerToTarget(e); });
-canvas.addEventListener('pointermove', (e) => { if (input.pointer || e.pointerType === 'mouse') pointerToTarget(e); });
-window.addEventListener('pointerup', () => { input.pointer = false; input.hold = false; });
-
-const buzz = (pattern) => {
-  if (navigator.vibrate) navigator.vibrate(pattern);
-};
+canvas.addEventListener('pointerdown', (e) => {
+  input.pointer = true;
+  input.hold = true;
+  pointerToTarget(e);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (input.pointer || e.pointerType === 'mouse') pointerToTarget(e);
+});
+window.addEventListener('pointerup', () => {
+  input.pointer = false;
+  input.hold = false;
+});
+window.addEventListener('pointercancel', () => {
+  input.pointer = false;
+  input.hold = false;
+});
+window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const ORB_COUNT = 40;
 const orbGeo = new THREE.SphereGeometry(0.18, 12, 12);
@@ -104,15 +143,16 @@ const orbMat = new THREE.MeshStandardMaterial({ color: 0x221100, emissive: 0xffe
 const orbs = [];
 for (let i = 0; i < ORB_COUNT; i++) {
   const m = new THREE.Mesh(orbGeo, orbMat);
+  m.visible = false;
   scene.add(m);
   orbs.push({ mesh: m, active: false, degree: 0, drift: 0 });
 }
 
 const motes = new THREE.Points(
   new THREE.BufferGeometry(),
-  new THREE.PointsMaterial({ color: 0xffe6b8, size: 0.06, transparent: true, opacity: 0.8, depthWrite: false })
+  new THREE.PointsMaterial({ color: 0xffe6b8, size: 0.09, map: dotTexture(), transparent: true, opacity: 0.85, depthWrite: false })
 );
-const MOTES = 700;
+const MOTES = coarse ? 450 : 750;
 const motePos = new Float32Array(MOTES * 3);
 for (let i = 0; i < MOTES; i++) {
   motePos[i * 3] = (Math.random() - 0.5) * 40;
@@ -120,42 +160,53 @@ for (let i = 0; i < MOTES; i++) {
   motePos[i * 3 + 2] = -Math.random() * 80 + 10;
 }
 motes.geometry.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+motes.frustumCulled = false;
 scene.add(motes);
 
-let currentAct = 'dawn';
+let currentAct = null;
 let nextOrbAt = 0;
 let degreeWalk = 0;
 let flameSize = 1;
-let released = false;
 let finished = false;
+let ended = false;
+let collected = 0;
 let combo = 0;
 let comboTimer = 0;
-const worldZ = { v: 0 };
-const skyTarget = new THREE.Color(ACTS.dawn.sky);
+const ambTarget = new THREE.Color();
+const lightTarget = new THREE.Color();
+const tmpV = new THREE.Vector3();
 
-function applyAct(act) {
+function updateFlow() {
+  if (currentAct === 'play') audio.targets.strings = Math.min(0.6, combo * 0.07);
+}
+
+function applyAct(act, instant = false) {
   currentAct = act;
   const a = ACTS[act];
-  skyTarget.set(a.sky);
   orbMat.emissive.set(a.orb);
-  const levels = { box: 0, pad: 0, harp: 0, bass: 0, strings: 0, kick: 0, wind: 0, heart: 0, choir: 0, ...a.stems };
-  audio.setStems(levels);
-  if (act === 'winter') buzz([60, 400, 60, 700]);
+  world.setAct(act, instant);
+  audio.setStems({ box: 0, pad: 0, harp: 0, bass: 0, strings: 0, kick: 0, wind: 0, heart: 0, choir: 0, ...a.stems });
+  if (act === 'autumn') world.placeSwing(lantern.position.z - 52);
+  if (act === 'winter') {
+    buzz([60, 400, 60, 700]);
+    ui.hint(coarse ? 'touch and hold to keep the light up' : 'hold space or click to keep the light up', 8000);
+  }
   if (act === 'release') {
-    released = true;
     audio.buildReplay();
+    sparks.burst(lantern.position, 0xffe0a0, 220, 7, 3.4, 0.5);
     buzz([200, 100, 200]);
   }
 }
 
 audio.onBar = (bar, act) => {
-  if (act !== currentAct) applyAct(act);
-  for (const [b, text] of WHISPERS) if (b === bar) say(text);
+  for (const [b, text] of WHISPERS) if (b === bar) ui.say(text);
   if (act === 'winter' && bar % 2 === 0) buzz([40, 120, 40]);
-  if (bar >= TOTAL_BARS - 1 && !finished) {
-    finished = true;
-    setTimeout(() => say('Ember Home'), 2500);
-  }
+  if (bar === 2) ui.hint(coarse ? 'drag to guide the light' : 'move to guide the light', 6000);
+  if (bar >= TOTAL_BARS - 1 && !finished) finished = true;
+};
+audio.onReplay = () => {
+  sparks.burst(lantern.position, 0xfff0c0, 18, 3, 1.6, 0.6);
+  buzz(12);
 };
 
 function spawnOrb(spread) {
@@ -172,15 +223,19 @@ function collect(o) {
   o.active = false;
   o.mesh.visible = false;
   audio.playNote(o.degree);
+  sparks.burst(o.mesh.position, ACTS[currentAct].orb, 12, 2.4, 1.1);
   buzz(18);
+  collected++;
   combo++;
   comboTimer = 3;
+  updateFlow();
   flameSize = Math.min(1.5, flameSize + 0.05);
 }
 
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h, false);
   composer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -189,13 +244,17 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-let started = false;
 async function begin() {
   if (started) return;
   started = true;
   title.classList.add('hidden');
-  await audio.start();
-  applyAct('dawn');
+  try {
+    await audio.start();
+  } catch (e) {
+    ui.hint('sound could not start', 5000);
+  }
+  ui.showControls();
+  applyAct('dawn', true);
 }
 title.addEventListener('pointerdown', begin);
 title.addEventListener('keydown', (e) => {
@@ -203,41 +262,53 @@ title.addEventListener('keydown', (e) => {
 });
 
 const clock = new THREE.Clock();
-const tmp = new THREE.Color();
+let slowTime = 0;
+let qualityLevel = 0;
+let sinceStart = 0;
+
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  requestAnimationFrame(frame);
+  const raw = clock.getDelta();
+  if (paused) return;
+  const dt = Math.min(raw, 0.05);
   const t = clock.elapsedTime;
 
   if (keys.has('arrowleft') || keys.has('a')) input.tx -= dt * 1.8;
   if (keys.has('arrowright') || keys.has('d')) input.tx += dt * 1.8;
   if (keys.has('arrowup') || keys.has('w')) input.ty += dt * 1.8;
   if (keys.has('arrowdown') || keys.has('s')) input.ty -= dt * 1.8;
-  input.tx = Math.max(-1, Math.min(1, input.tx));
-  input.ty = Math.max(-1, Math.min(1, input.ty));
 
   const pad = (navigator.getGamepads && navigator.getGamepads()[0]) || null;
   if (pad) {
-    if (Math.abs(pad.axes[0]) > 0.12) input.tx = Math.max(-1, Math.min(1, input.tx + pad.axes[0] * dt * 2));
-    if (Math.abs(pad.axes[1]) > 0.12) input.ty = Math.max(-1, Math.min(1, input.ty - pad.axes[1] * dt * 2));
-    if (pad.buttons[0]?.pressed) input.hold = true;
+    if (Math.abs(pad.axes[0]) > 0.12) input.tx += pad.axes[0] * dt * 2;
+    if (Math.abs(pad.axes[1]) > 0.12) input.ty -= pad.axes[1] * dt * 2;
+    if (pad.buttons[0] && pad.buttons[0].pressed) input.hold = true;
+    else if (!input.pointer && !keys.has(' ')) input.hold = false;
   }
+  input.tx = Math.max(-1, Math.min(1, input.tx));
+  input.ty = Math.max(-1, Math.min(1, input.ty));
 
-  const bar = started ? audio.barFloat : 0;
+  const bar = started && audio.ctx ? audio.barFloat : 0;
   const act = started ? actForBar(Math.max(0, Math.floor(bar))) : 'dawn';
+  if (started && audio.ctx && act !== currentAct) applyAct(act);
   const a = ACTS[act];
   const spread = 9;
 
   const winter = act === 'winter';
-  let targetY = input.ty * 4;
+  const handsOff = act === 'release' && bar < RELEASE_BAR + 4;
+  const wantX = handsOff ? 0 : input.tx;
+  const wantY = handsOff ? 0.55 : input.ty;
+
+  let targetY = wantY * 4;
   if (winter) targetY -= input.hold ? 0.2 : 2.2;
-  lantern.position.x += (input.tx * spread * 0.5 - lantern.position.x) * Math.min(1, dt * 3.2);
+  lantern.position.x += (wantX * spread * 0.5 - lantern.position.x) * Math.min(1, dt * 3.2);
   lantern.position.y += (targetY - lantern.position.y) * Math.min(1, dt * (winter ? 1.4 : 3.2));
   lantern.position.y += Math.sin(t * 0.8) * 0.004;
-  lantern.position.z -= dt * (act === 'dawn' ? 4 : act === 'winter' ? 3 : 6);
+  lantern.position.z -= dt * (act === 'dawn' ? 4 : winter ? 3 : 6);
 
   let size = 1;
   if (winter) size = input.hold ? 0.75 : 0.4;
-  if (act === 'release') size = released ? 1.6 + Math.sin(t * 0.6) * 0.1 : 1;
+  if (act === 'release') size = 1.6 + Math.sin(t * 0.6) * 0.1;
   flameSize += (size - flameSize) * Math.min(1, dt * 1.2);
 
   const flicker = 1 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.025;
@@ -251,11 +322,17 @@ function frame() {
   camera.position.z = lantern.position.z + 6;
   camera.lookAt(lantern.position.x * 0.5, lantern.position.y * 0.6, lantern.position.z - 6);
 
-  tmp.copy(skyTarget);
-  scene.background.lerp(tmp, Math.min(1, dt * 0.8));
-  scene.fog.color.copy(scene.background);
-  scene.fog.density += (a.fog - scene.fog.density) * Math.min(1, dt * 0.8);
-  ambient.intensity += (a.amb - ambient.intensity) * Math.min(1, dt * 0.8);
+  const k = Math.min(1, dt * 0.8);
+  scene.fog.density += (a.fog - scene.fog.density) * k;
+  ambient.intensity += (a.amb - ambient.intensity) * k;
+  ambient.color.lerp(ambTarget.set(a.ambCol), k);
+  sunLight.intensity += (a.li - sunLight.intensity) * k;
+  sunLight.color.lerp(lightTarget.set(a.lc), k);
+  sunLight.position.set(camera.position.x - 18, 26, camera.position.z - 30);
+  sunLight.target.position.set(camera.position.x, -9, camera.position.z - 40);
+  sunLight.target.updateMatrixWorld();
+
+  world.update(dt, t, reduce);
 
   if (started && !finished) {
     if (lantern.position.z < nextOrbAt) {
@@ -278,15 +355,31 @@ function frame() {
     }
   }
 
-  comboTimer -= dt;
-  if (comboTimer <= 0) combo = 0;
+  if (act === 'release' && handsOff) {
+    tmpV.copy(lantern.position);
+    sparks.burst(tmpV, 0xffe0a0, 2, 1.6, 2.4, 0.6);
+  }
+  sparks.update(dt);
+
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) {
+      combo = 0;
+      updateFlow();
+    }
+  }
+
+  if (started && !ended && bar >= TOTAL_BARS + 1.5) {
+    ended = true;
+    ui.showEnd(collected);
+  }
 
   const pos = motes.geometry.attributes.position;
+  const fall = (act === 'autumn' ? -0.5 : winter ? -0.9 : act === 'release' ? 0.4 : 0.05) * (reduce ? 0.4 : 1);
   for (let i = 0; i < MOTES; i++) {
     let z = pos.getZ(i);
     if (z > camera.position.z + 2) z = camera.position.z - 70;
     pos.setZ(i, z);
-    const fall = act === 'autumn' ? -0.5 : act === 'winter' ? -0.9 : act === 'release' ? 0.4 : 0.05;
     let y = pos.getY(i) + fall * dt;
     if (y < -10) y = 10;
     if (y > 10) y = -10;
@@ -296,9 +389,34 @@ function frame() {
   pos.needsUpdate = true;
   motes.material.color.set(a.orb);
 
+  if (started) {
+    sinceStart += dt;
+    slowTime += raw > 0.034 ? raw : -raw * 0.5;
+    if (slowTime < 0) slowTime = 0;
+    if (sinceStart > 4 && slowTime > 1.2 && qualityLevel < 2) {
+      qualityLevel++;
+      slowTime = 0;
+      pixelRatio = Math.max(0.7, pixelRatio * 0.75);
+      resize();
+    }
+  }
+
   composer.render(dt);
-  requestAnimationFrame(frame);
 }
 frame();
 
-window.__ember = { audio, input, get act() { return currentAct; }, RELEASE_BAR };
+if (debug) {
+  window.__ember = {
+    audio,
+    input,
+    get act() { return currentAct; },
+    get collected() { return collected; },
+    get quality() { return qualityLevel; },
+    jump(bar) {
+      audio.startTime -= (bar - audio.barFloat) * (60 / 72 / 2) * 8;
+      world.setAct(actForBar(Math.floor(bar)), true);
+    },
+    camera,
+    lantern,
+  };
+}
