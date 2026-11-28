@@ -1,0 +1,134 @@
+{
+  "d1": {
+    "file": "d1.mp3",
+    "text": "This is her last evening. Stay with her a while.",
+    "duration": 4.2,
+    "bytes": 25200
+  },
+  "d2": {
+    "file": "d2.mp3",
+    "text": "You are carrying her flame. A small lantern, and everything she was.",
+    "duration": 6.024,
+    "bytes": 36144
+  },
+  "d3": {
+    "file": "d3.mp3",
+    "text": "Gather the notes of her lullaby. Twelve stars, hidden in the light.",
+    "duration": 5.112,
+    "bytes": 30672
+  },
+  "d4": {
+    "file": "d4.mp3",
+    "text": "Nothing here can go wrong. Drift, and the light will find you.",
+    "duration": 4.968,
+    "bytes": 29808
+  },
+  "p1": {
+    "file": "p1.mp3",
+    "text": "Summers were louder then. Bare feet. Open windows. Someone always laughing in the next room.",
+    "duration": 7.92,
+    "bytes": 47520
+  },
+  "p2": {
+    "file": "p2.mp3",
+    "text": "The kettle. The radio. Her chair by the window.",
+    "duration": 4.656,
+    "bytes": 27936
+  },
+  "p3": {
+    "file": "p3.mp3",
+    "text": "She hummed while she worked. Never the whole song. Only the part she loved.",
+    "duration": 6.408,
+    "bytes": 38448
+  },
+  "p4": {
+    "file": "p4.mp3",
+    "text": "Each light you gather is a note she hummed.",
+    "duration": 3.456,
+    "bytes": 20736
+  },
+  "p5": {
+    "file": "p5.mp3",
+    "text": "She taught you to carry things carefully. Water. Secrets. Flame.",
+    "duration": 6.528,
+    "bytes": 39168
+  },
+  "a1": {
+    "file": "a1.mp3",
+    "text": "The leaves turned, and she stood under them, counting what she had.",
+    "duration": 4.992,
+    "bytes": 29952
+  },
+  "a2": {
+    "file": "a2.mp3",
+    "text": "The swing still remembers her. It moves a little, even now.",
+    "duration": 5.328,
+    "bytes": 31968
+  },
+  "a3": {
+    "file": "a3.mp3",
+    "text": "Half of her song is already in your hands.",
+    "duration": 3.24,
+    "bytes": 19440
+  },
+  "a4": {
+    "file": "a4.mp3",
+    "text": "Some days the light drifts away. You learn to follow it anyway.",
+    "duration": 4.8,
+    "bytes": 28800
+  },
+  "w1": {
+    "file": "w1.mp3",
+    "text": "It is cold now. Hold on, and keep the flame alive.",
+    "duration": 4.704,
+    "bytes": 28224
+  },
+  "w2": {
+    "file": "w2.mp3",
+    "text": "It was heavy because it was love.",
+    "duration": 2.592,
+    "bytes": 15552
+  },
+  "w3": {
+    "file": "w3.mp3",
+    "text": "Grief is love with nowhere to go.",
+    "duration": 2.904,
+    "bytes": 17424
+  },
+  "r1": {
+    "file": "r1.mp3",
+    "text": "Now, let go. Take your hands away.",
+    "duration": 3.504,
+    "bytes": 21024
+  },
+  "r2": {
+    "file": "r2.mp3",
+    "text": "Letting go is not forgetting.",
+    "duration": 2.52,
+    "bytes": 15120
+  },
+  "r3": {
+    "file": "r3.mp3",
+    "text": "The light was never only yours. It was lit before you, and it goes on after.",
+    "duration": 5.88,
+    "bytes": 35280
+  },
+  "r4": {
+    "file": "r4.mp3",
+    "text": "Listen. That is the song you gathered.",
+    "duration": 3.528,
+    "bytes": 21168
+  },
+  "r5": {
+    "file": "r5.mp3",
+    "text": "Pass it on.",
+    "duration": 1.872,
+    "bytes": 11232
+  },
+  "r6": {
+    "file": "r6.mp3",
+    "text": "Thank you for carrying her.",
+    "duration": 2.208,
+    "bytes": 13248
+  }
+}

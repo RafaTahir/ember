@@ -38,6 +38,7 @@ export class AudioEngine {
     this.startTime = 0;
     this.lastBar = -1;
     this.muted = false;
+    this.MASTER = 0.72;
   }
 
   async start() {
@@ -48,25 +49,56 @@ export class AudioEngine {
 
     this.master = ctx.createGain();
     this.master.gain.value = 0.0001;
-    this.master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 4);
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 3;
-    this.master.connect(comp).connect(ctx.destination);
+    this.master.gain.linearRampToValueAtTime(this.MASTER, ctx.currentTime + 4);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 38;
+    hp.Q.value = 0.7;
+    const glue = ctx.createDynamicsCompressor();
+    glue.threshold.value = -20;
+    glue.knee.value = 10;
+    glue.ratio.value = 3;
+    glue.attack.value = 0.012;
+    glue.release.value = 0.25;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.12;
+    const clip = ctx.createWaveShaper();
+    const curve = new Float32Array(2048);
+    for (let i = 0; i < 2048; i++) {
+      const x = (i / 2047) * 2 - 1;
+      curve[i] = (Math.tanh(1.4 * x) / Math.tanh(1.4)) * 0.71;
+    }
+    clip.curve = curve;
+    clip.oversample = '4x';
+    this.master.connect(hp).connect(glue).connect(limiter).connect(clip).connect(ctx.destination);
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = 1;
+    this.voiceBus.connect(ctx.destination);
 
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.makeImpulse(3.4, 2.6);
     this.wet = ctx.createGain();
-    this.wet.gain.value = 0.38;
-    this.reverb.connect(this.wet).connect(this.master);
+    this.wet.gain.value = 0.3;
+    const rhp = ctx.createBiquadFilter();
+    rhp.type = 'highpass';
+    rhp.frequency.value = 160;
+    const rlp = ctx.createBiquadFilter();
+    rlp.type = 'lowpass';
+    rlp.frequency.value = 6500;
+    this.reverb.connect(rhp).connect(rlp).connect(this.wet).connect(this.master);
     this.dry = ctx.createGain();
     this.dry.connect(this.master);
 
+    const DRY_ONLY = new Set(['bass', 'kick', 'heart']);
     for (const name of Object.keys(this.targets)) {
       const g = ctx.createGain();
       g.gain.value = 0;
       g.connect(this.dry);
-      g.connect(this.reverb);
+      if (!DRY_ONLY.has(name)) g.connect(this.reverb);
       this.stems[name] = g;
     }
     this.startWind();
@@ -100,9 +132,21 @@ export class AudioEngine {
       last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
       d[i] = last * 3.5;
     }
+    // crossfade the tail into the head so the loop seam doesn't tick
+    const xf = Math.floor(ctx.sampleRate * 0.5);
+    for (let i = 0; i < xf; i++) {
+      const k = i / xf;
+      d[i] = d[i] * k + d[len - xf + i] * (1 - k);
+    }
+    const body = len - xf;
+    const buf2 = ctx.createBuffer(1, body, ctx.sampleRate);
+    buf2.getChannelData(0).set(d.subarray(0, body));
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = buf2;
     src.loop = true;
+    const whp = ctx.createBiquadFilter();
+    whp.type = 'highpass';
+    whp.frequency.value = 80;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
     bp.frequency.value = 600;
@@ -112,7 +156,7 @@ export class AudioEngine {
     const lfoGain = ctx.createGain();
     lfoGain.gain.value = 350;
     lfo.connect(lfoGain).connect(bp.frequency);
-    src.connect(bp).connect(this.stems.wind);
+    src.connect(whp).connect(bp).connect(this.stems.wind);
     src.start();
     lfo.start();
   }
@@ -132,7 +176,35 @@ export class AudioEngine {
   setMuted(m) {
     this.muted = m;
     if (!this.ctx) return;
-    this.master.gain.setTargetAtTime(m ? 0.0001 : 0.8, this.ctx.currentTime, 0.1);
+    this.master.gain.setTargetAtTime(m ? 0.0001 : this.MASTER, this.ctx.currentTime, 0.1);
+    this.voiceBus.gain.setTargetAtTime(m ? 0.0001 : 1, this.ctx.currentTime, 0.1);
+  }
+
+  duck(on) {
+    if (!this.ctx || this.muted) return;
+    this.master.gain.setTargetAtTime(on ? this.MASTER * 0.62 : this.MASTER, this.ctx.currentTime, on ? 0.25 : 0.6);
+  }
+
+  async loadVoice(url) {
+    const ctx = this.ctx;
+    const res = await fetch(url);
+    const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+    return buf;
+  }
+
+  playVoice(buf, vol = 1) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    const t = ctx.currentTime + 0.02;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(this.muted ? 0.0001 : vol, t + 0.2);
+    g.gain.setValueAtTime(this.muted ? 0.0001 : vol, t + Math.max(0.3, buf.duration - 0.3));
+    g.gain.linearRampToValueAtTime(0.0001, t + buf.duration);
+    src.buffer = buf;
+    src.connect(g).connect(this.voiceBus);
+    src.start(t);
+    return buf.duration;
   }
 
   get now() {
@@ -147,7 +219,13 @@ export class AudioEngine {
     if (!this.running) return;
     const ctx = this.ctx;
     while (this.nextTime < ctx.currentTime + 0.18) {
-      this.scheduleStep(this.step, this.nextTime);
+      if (this.nextTime < ctx.currentTime - 0.05 && this.step % STEPS_PER_BAR !== 0 && !this.replay.has(this.step)) {
+        // main thread stalled: skip stale filler notes, but never the bar starts or replay notes
+        this.nextTime += STEP;
+        this.step++;
+        continue;
+      }
+      this.scheduleStep(this.step, Math.max(this.nextTime, ctx.currentTime + 0.005));
       this.nextTime += STEP;
       this.step++;
       if (this.step >= TOTAL_BARS * STEPS_PER_BAR) {
@@ -225,7 +303,7 @@ export class AudioEngine {
     mg.gain.setValueAtTime(freq * 1.4, t);
     mg.gain.exponentialRampToValueAtTime(1, t + dur * 0.6);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.22 * vel, t + 0.005);
+    g.gain.linearRampToValueAtTime(0.15 * vel, t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     mod.connect(mg).connect(car.frequency);
     car.connect(g).connect(this.stems[stem]);
@@ -277,11 +355,12 @@ export class AudioEngine {
   }
 
   choir(chord, t, dur) {
-    for (const n of chord) this.tone('sine', midi(n + 24), t, dur + 1, 0.07, this.stems.choir, dur * 0.5);
+    for (const n of chord) this.tone('sine', midi(n + 24), t, dur + 1, 0.055, this.stems.choir, dur * 0.5);
   }
 
   bass(note, t, dur) {
-    this.tone('sine', midi(note), t, dur, 0.3, this.stems.bass, 0.02);
+    this.tone('sine', midi(note + 12), t, dur, 0.24, this.stems.bass, 0.02);
+    this.tone('sine', midi(note + 24), t, dur, 0.06, this.stems.bass, 0.02);
   }
 
   kick(t, vel) {
@@ -291,7 +370,7 @@ export class AudioEngine {
     o.frequency.setValueAtTime(120, t);
     o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.5 * vel, t + 0.004);
+    g.gain.linearRampToValueAtTime(0.4 * vel, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
     o.connect(g).connect(this.stems.kick);
     o.start(t);
@@ -305,7 +384,7 @@ export class AudioEngine {
     o.frequency.setValueAtTime(70, t);
     o.frequency.exponentialRampToValueAtTime(38, t + 0.12);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.55 * vel, t + 0.01);
+    g.gain.linearRampToValueAtTime(0.42 * vel, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
     o.connect(g).connect(this.stems.heart);
     o.start(t);
@@ -322,8 +401,11 @@ export class AudioEngine {
     if (!this.pending.length || step % 1 !== 0) return;
     const bar = Math.floor(step / STEPS_PER_BAR);
     const act = actForBar(bar);
-    for (const note of this.pending.splice(0, 3)) {
-      this.bell(midi(note), t, 0.9, 'harp', 2.2);
+    const batch = this.pending.splice(0, 2);
+    this.pending.length = 0;
+    const vel = 0.75 / Math.sqrt(batch.length);
+    for (const note of batch) {
+      this.bell(midi(Math.min(note, 96)), t, vel, 'harp', 2.2);
       if (act !== 'release') this.melody.push({ step, note });
     }
   }

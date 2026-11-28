@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect } from 'postprocessing';
 import { AudioEngine, actForBar, TOTAL_BARS, RELEASE_BAR } from './audio/engine.js';
 import { createWorld } from './world.js';
 import { createSparks, buzz, dotTexture } from './fx.js';
@@ -11,23 +11,29 @@ const coarse = window.matchMedia('(pointer: coarse)').matches;
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const debug = new URLSearchParams(location.search).has('debug');
 
+const qOverride = parseFloat(new URLSearchParams(location.search).get('q'));
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-let pixelRatio = Math.min(window.devicePixelRatio, coarse ? 1.5 : 2);
+const maxRatio = coarse ? 2.25 : 3;
+let pixelRatio = Math.min(window.devicePixelRatio, maxRatio);
+if (!coarse) {
+  const mp = window.innerWidth * window.innerHeight;
+  pixelRatio = Math.min(pixelRatio, Math.max(1, Math.sqrt(8e6 / mp)));
+}
+if (qOverride > 0) pixelRatio = qOverride;
 renderer.setPixelRatio(pixelRatio);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x2a1c30, 0.05);
 
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 220);
 camera.position.set(0, 1.2, 6);
 
-const bloom = new BloomEffect({ intensity: reduce ? 0.9 : 1.5, luminanceThreshold: 0.55, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.8 });
-const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.6 });
-const composer = new EffectComposer(renderer, { multisampling: coarse ? 0 : 4 });
+const bloom = new BloomEffect({ intensity: reduce ? 0.7 : 0.95, luminanceThreshold: 0.92, luminanceSmoothing: 0.1, mipmapBlur: true, radius: 0.5 });
+const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.55 });
+const toneMap = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+const composer = new EffectComposer(renderer, { multisampling: coarse ? 0 : 4, frameBufferType: THREE.HalfFloatType });
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, vignette));
+composer.addPass(new EffectPass(camera, bloom, toneMap, vignette, ...(coarse ? [new SMAAEffect()] : [])));
 
 const ambient = new THREE.HemisphereLight(0xffd9a0, 0x1a1030, 0.5);
 scene.add(ambient);
@@ -37,36 +43,105 @@ scene.add(sunLight);
 const flame = new THREE.PointLight(0xffa24a, 18, 24, 2);
 scene.add(flame);
 
-const lantern = new THREE.Mesh(
-  new THREE.IcosahedronGeometry(0.35, 2),
-  new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xff9a3c, emissiveIntensity: 2.2, roughness: 0.6 })
-);
+const lantern = new THREE.Group();
+const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xff9a3c, emissiveIntensity: 1.1, roughness: 0.85, side: THREE.DoubleSide });
+{
+  const prof = [];
+  for (let i = 0; i <= 16; i++) {
+    const u = i / 16;
+    prof.push(new THREE.Vector2(0.16 + Math.sin(u * Math.PI) * 0.2 + (u > 0.5 ? 0 : 0.02), (u - 0.5) * 0.7));
+  }
+  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), paperMat);
+  lantern.add(body);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x5a3418, roughness: 0.7 });
+  for (let i = 0; i < 12; i++) {
+    const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(prof.map((p) => new THREE.Vector3(p.x + 0.004, p.y, 0))), 16, 0.005, 4), ribMat);
+    rib.rotation.y = (i / 12) * Math.PI * 2;
+    lantern.add(rib);
+  }
+  for (const y of [-0.35, 0.35]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 32), ribMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    lantern.add(ring);
+  }
+  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 }));
+  tassel.position.y = -0.5;
+  tassel.rotation.x = Math.PI;
+  lantern.add(tassel);
+}
+const flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+flameCore.material.color.setRGB(3, 2, 0.8);
+lantern.add(flameCore);
+const flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xff9a3c, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+flameGlow.scale.setScalar(1.3);
+lantern.add(flameGlow);
 scene.add(lantern);
 
 const world = createWorld(scene, camera);
 const sparks = createSparks(scene, 700);
 
 const ACTS = {
-  dawn:    { fog: 0.02,  amb: 0.5, ambCol: 0x9a8aa8, li: 0.5, lc: 0xff9a70, orb: 0xffd29a, stems: { box: 0.9, pad: 0.35, wind: 0.08 } },
-  play:    { fog: 0.007, amb: 1.2, ambCol: 0xcfe6ff, li: 2.4, lc: 0xfff0c8, orb: 0xffe27a, stems: { box: 0.35, pad: 0.5, harp: 0.8, bass: 0.7, kick: 0.45, wind: 0.05 } },
-  autumn:  { fog: 0.016, amb: 0.8, ambCol: 0xffc38a, li: 1.8, lc: 0xff9a50, orb: 0xff9a4a, stems: { box: 0.3, pad: 0.55, strings: 0.7, harp: 0.35, bass: 0.45, wind: 0.2 } },
-  winter:  { fog: 0.024, amb: 0.55, ambCol: 0x7a9ad0, li: 0.7, lc: 0x9ec8ff, orb: 0xa8d4ff, stems: { heart: 0.9, wind: 0.35, pad: 0.12 } },
-  release: { fog: 0.01,  amb: 1.2, ambCol: 0xffd6ec, li: 2.2, lc: 0xffd8a0, orb: 0xfff0c0, stems: { box: 0.5, pad: 0.6, harp: 0.6, strings: 0.8, choir: 0.9, bass: 0.5, wind: 0.05 } },
+  dawn:    { fog: 0.017, amb: 0.5, ambCol: 0x9a8aa8, li: 0.5, lc: 0xff9a70, orb: 0xffd29a, stems: { box: 1.0, pad: 0.5, wind: 0.08 } },
+  play:    { fog: 0.005, amb: 1.2, ambCol: 0xcfe6ff, li: 2.4, lc: 0xfff0c8, orb: 0xffe27a, stems: { box: 0.35, pad: 0.5, harp: 0.7, bass: 0.55, kick: 0.35, wind: 0.05 } },
+  autumn:  { fog: 0.011, amb: 0.8, ambCol: 0xffc38a, li: 1.8, lc: 0xff9a50, orb: 0xff9a4a, stems: { box: 0.3, pad: 0.55, strings: 0.7, harp: 0.35, bass: 0.4, wind: 0.15 } },
+  winter:  { fog: 0.017, amb: 0.55, ambCol: 0x7a9ad0, li: 0.7, lc: 0x9ec8ff, orb: 0xa8d4ff, stems: { heart: 0.6, wind: 0.3, pad: 0.2 } },
+  release: { fog: 0.008, amb: 1.2, ambCol: 0xffd6ec, li: 2.2, lc: 0xffd8a0, orb: 0xfff0c0, stems: { box: 0.5, pad: 0.5, harp: 0.6, strings: 0.65, choir: 0.75, bass: 0.4, wind: 0.05 } },
 };
 
-const WHISPERS = [
-  [1, 'a hand strikes a match'],
-  [4, 'the smell of rain on warm stone'],
-  [12, 'summers were louder then'],
-  [24, 'she hummed while she worked'],
-  [34, 'the swing still remembers'],
-  [44, 'some days the light drifts away'],
-  [53, 'hold on'],
-  [60, 'it was heavy because it was love'],
-  [69, 'let go'],
-  [76, 'the light was never only yours'],
-  [86, 'pass it on'],
+const NARRATION = [
+  ['d1', 0.6], ['d2', 2.6], ['d3', 4.8], ['d4', 7.1],
+  ['p1', 11.5], ['p2', 14.5], ['p3', 17], ['p4', 21], ['p5', 25.5],
+  ['a1', 32], ['a2', 36.5], ['a3', 41], ['a4', 45],
+  ['w1', 51.5], ['w2', 58], ['w3', 63.5],
+  ['r1', 68.5], ['r2', 73.5], ['r3', 77], ['r4', 82.5], ['r5', 86.5], ['r6', 88.5],
 ];
+const voice = { manifest: null, buffers: {}, played: new Set() };
+async function loadVoices() {
+  try {
+    const res = await fetch('/voice/manifest.json');
+    voice.manifest = await res.json();
+    await Promise.all(NARRATION.map(async ([id]) => {
+      try { voice.buffers[id] = await audio.loadVoice(`/voice/${id}.mp3`); } catch (e) { /* caption only */ }
+    }));
+  } catch (e) {
+    voice.manifest = {};
+  }
+}
+let voiceUntil = 0;
+function narrate(bar) {
+  if (!voice.manifest) return;
+  for (const [id, start] of NARRATION) {
+    if (voice.played.has(id) || bar < start) continue;
+    if (bar > start + 1.2) { voice.played.add(id); continue; }
+    voice.played.add(id);
+    const info = voice.manifest[id];
+    if (!info) continue;
+    ui.say(info.text, Math.max(3200, info.duration * 1000 + 600));
+    const buf = voice.buffers[id];
+    if (buf && !audio.muted) {
+      audio.playVoice(buf, 1.0);
+      audio.duck(true);
+      voiceUntil = audio.ctx.currentTime + buf.duration + 0.3;
+    }
+  }
+  if (voiceUntil && audio.ctx.currentTime > voiceUntil) {
+    voiceUntil = 0;
+    audio.duck(false);
+  }
+}
+
+let stars = 0;
+let actOrbs = 0;
+let holdSeconds = 0;
+function lightStar(n = 1) {
+  const before = stars;
+  stars = Math.min(12, stars + n);
+  if (stars > before) {
+    ui.setStars(stars);
+    buzz(30);
+  }
+}
 
 const audio = new AudioEngine();
 let paused = false;
@@ -182,6 +257,7 @@ function updateFlow() {
 
 function applyAct(act, instant = false) {
   currentAct = act;
+  actOrbs = 0;
   const a = ACTS[act];
   orbMat.emissive.set(a.orb);
   world.setAct(act, instant);
@@ -199,14 +275,15 @@ function applyAct(act, instant = false) {
 }
 
 audio.onBar = (bar, act) => {
-  for (const [b, text] of WHISPERS) if (b === bar) ui.say(text);
   if (act === 'winter' && bar % 2 === 0) buzz([40, 120, 40]);
   if (bar === 2) ui.hint(coarse ? 'drag to guide the light' : 'move to guide the light', 6000);
+  if (bar === 69) ui.hint('you can let go now', 5000);
   if (bar >= TOTAL_BARS - 1 && !finished) finished = true;
 };
 audio.onReplay = () => {
   sparks.burst(lantern.position, 0xfff0c0, 18, 3, 1.6, 0.6);
   buzz(12);
+  lightStar(1);
 };
 
 function spawnOrb(spread) {
@@ -226,6 +303,9 @@ function collect(o) {
   sparks.burst(o.mesh.position, ACTS[currentAct].orb, 12, 2.4, 1.1);
   buzz(18);
   collected++;
+  actOrbs++;
+  if (currentAct === 'dawn' && (actOrbs === 3 || actOrbs === 6)) lightStar(1);
+  else if ((currentAct === 'play' || currentAct === 'autumn') && actOrbs % 8 === 0) lightStar(1);
   combo++;
   comboTimer = 3;
   updateFlow();
@@ -255,6 +335,7 @@ async function begin() {
   }
   ui.showControls();
   applyAct('dawn', true);
+  loadVoices();
 }
 title.addEventListener('pointerdown', begin);
 title.addEventListener('keydown', (e) => {
@@ -315,7 +396,9 @@ function frame() {
   flame.position.copy(lantern.position);
   flame.intensity = 18 * flameSize * flicker;
   lantern.scale.setScalar(0.7 + flameSize * 0.3);
-  lantern.material.emissiveIntensity = 2.2 * flameSize * flicker;
+  paperMat.emissiveIntensity = 1.1 * flameSize * flicker;
+  flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker);
+  lantern.rotation.z = Math.sin(t * 0.9) * 0.06;
 
   camera.position.x += (lantern.position.x * 0.6 - camera.position.x) * Math.min(1, dt * 2);
   camera.position.y += (lantern.position.y * 0.5 + 1.2 - camera.position.y) * Math.min(1, dt * 2);
@@ -369,6 +452,20 @@ function frame() {
     }
   }
 
+  if (started && audio.ctx) {
+    narrate(bar);
+    if (bar > 4.8) ui.showStars();
+    if (winter && input.hold && flameSize > 0.6) {
+      holdSeconds += dt;
+      if (holdSeconds >= 10) {
+        holdSeconds -= 10;
+        lightStar(1);
+      }
+    }
+    if (bar >= 86.5 && stars < 12) lightStar(12 - stars);
+    if (bar >= 86.5) ui.flareStars();
+  }
+
   if (started && !ended && bar >= TOTAL_BARS + 1.5) {
     ended = true;
     ui.showEnd(collected);
@@ -393,10 +490,10 @@ function frame() {
     sinceStart += dt;
     slowTime += raw > 0.034 ? raw : -raw * 0.5;
     if (slowTime < 0) slowTime = 0;
-    if (sinceStart > 4 && slowTime > 1.2 && qualityLevel < 2) {
+    if (!(qOverride > 0) && sinceStart > 4 && slowTime > 1.5 && qualityLevel < 4 && pixelRatio > 1) {
       qualityLevel++;
       slowTime = 0;
-      pixelRatio = Math.max(0.7, pixelRatio * 0.75);
+      pixelRatio = Math.max(1, pixelRatio - 0.25);
       resize();
     }
   }
@@ -412,8 +509,12 @@ if (debug) {
     get act() { return currentAct; },
     get collected() { return collected; },
     get quality() { return qualityLevel; },
+    get stars() { return stars; },
+    get pixelRatio() { return pixelRatio; },
     jump(bar) {
       audio.startTime -= (bar - audio.barFloat) * (60 / 72 / 2) * 8;
+      audio.step = Math.ceil(bar * 8);
+      audio.nextTime = audio.startTime + audio.step * (60 / 72 / 2);
       world.setAct(actForBar(Math.floor(bar)), true);
     },
     camera,

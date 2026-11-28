@@ -62,10 +62,46 @@ export function createUI({ onToggleMute, onResume, onRestart }) {
   endBtn.addEventListener('click', () => onRestart());
   endEl.append(endTitle, endLine, endCount, endBtn);
 
+  const starRow = make('div', {
+    position: 'fixed', top: 'calc(18px + env(safe-area-inset-top))', left: '0', right: '0', display: 'flex', flexDirection: 'column', alignItems: 'center',
+    gap: '6px', opacity: '0', transition: 'opacity 2s ease', pointerEvents: 'none', zIndex: '15',
+  });
+  const starLabel = document.createElement('div');
+  Object.assign(starLabel.style, { fontFamily: SANS, fontSize: '0.62rem', letterSpacing: '0.28em', textTransform: 'uppercase', color: 'rgba(255,230,184,0.6)' });
+  starLabel.textContent = 'her lullaby';
+  const starDots = document.createElement('div');
+  Object.assign(starDots.style, { display: 'flex', gap: 'clamp(6px, 1.4vw, 12px)' });
+  const dots = [];
+  for (let i = 0; i < 12; i++) {
+    const d = document.createElement('div');
+    Object.assign(d.style, {
+      width: 'clamp(7px, 1.2vw, 10px)', height: 'clamp(7px, 1.2vw, 10px)', borderRadius: '50%', background: 'rgba(255,230,184,0.18)',
+      transition: 'background 1.2s ease, box-shadow 1.2s ease, transform 0.8s ease',
+    });
+    dots.push(d);
+    starDots.appendChild(d);
+  }
+  starRow.append(starLabel, starDots);
+  starRow.setAttribute('aria-label', 'Twelve notes of her lullaby');
+
   let whisperTimer = 0;
   let hintTimer = 0;
 
   return {
+    showStars() {
+      starRow.style.opacity = '1';
+    },
+    setStars(n) {
+      dots.forEach((d, i) => {
+        const on = i < n;
+        d.style.background = on ? '#ffe6b8' : 'rgba(255,230,184,0.18)';
+        d.style.boxShadow = on ? '0 0 10px 2px rgba(255,190,100,0.85)' : 'none';
+        d.style.transform = on ? 'scale(1.25)' : 'scale(1)';
+      });
+    },
+    flareStars() {
+      dots.forEach((d) => (d.style.boxShadow = '0 0 18px 5px rgba(255,200,120,0.95)'));
+    },
     say(text, ms = 4200) {
       whisper.textContent = text;
       whisper.style.opacity = '1';
@@ -91,7 +127,8 @@ export function createUI({ onToggleMute, onResume, onRestart }) {
       pauseEl.style.pointerEvents = p ? 'auto' : 'none';
     },
     showEnd(count) {
-      endCount.textContent = count === 1 ? 'you carried 1 light' : 'you carried ' + count + ' lights';
+      endCount.textContent = (count === 1 ? 'you carried 1 light home' : 'you carried ' + count + ' lights home') + ' · twelve notes, gathered';
+      starRow.style.opacity = '0';
       endEl.style.opacity = '1';
       endEl.style.pointerEvents = 'auto';
       muteBtn.style.opacity = '0';

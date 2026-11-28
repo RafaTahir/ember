@@ -18,6 +18,7 @@
     }
     #title h1 { font-weight: 400; font-size: clamp(2rem, 7vw, 4.5rem); letter-spacing: 0.12em; margin: 0 0 0.6em; }
     #title p { opacity: 0.75; letter-spacing: 0.2em; font-size: clamp(0.8rem, 2.2vw, 1.1rem); animation: pulse 3s ease-in-out infinite; }
+    #title .purpose { max-width: 34em; padding: 0 7vw; margin: -0.2em 0 2.2em; font-style: italic; line-height: 1.7; opacity: 0.85; font-size: clamp(0.95rem, 2.4vw, 1.25rem); }
     #title small { position: absolute; bottom: 6vh; opacity: 0.5; font-size: 0.85rem; letter-spacing: 0.1em; }
     #title.hidden { opacity: 0; pointer-events: none; }
     @keyframes pulse { 0%,100% { opacity: 0.35; } 50% { opacity: 0.9; } }
@@ -28,8 +29,9 @@
   <canvas id="game"></canvas>
   <div id="title" role="button" tabindex="0" aria-label="Begin">
     <h1>Ember Home</h1>
+    <div class="purpose">Tonight is her last evening. Carry her flame through the seasons<br />and gather the twelve notes of her lullaby.</div>
     <p>tap to begin</p>
-    <small>best with headphones</small>
+    <small>best with headphones &middot; sound on &middot; about five minutes</small>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>
