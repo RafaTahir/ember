@@ -78,7 +78,7 @@ flameGlow.scale.setScalar(1.3);
 lantern.add(flameGlow);
 scene.add(lantern);
 
-const world = createWorld(scene, camera);
+const world = createWorld(scene, camera, { coarse });
 const sparks = createSparks(scene, 700);
 
 const ACTS = {
@@ -90,10 +90,10 @@ const ACTS = {
 };
 
 const NARRATION = [
-  ['d1', 0.6], ['d2', 2.6], ['d3', 4.8], ['d4', 7.1],
-  ['p1', 11.5], ['p2', 14.5], ['p3', 17], ['p4', 21], ['p5', 25.5],
-  ['a1', 32], ['a2', 36.5], ['a3', 41], ['a4', 45],
-  ['w1', 51.5], ['w2', 58], ['w3', 63.5],
+  ['d1', 0.6], ['d2', 2.6], ['d3', 4.8], ['d4', 7.1], ['k1', 9.0],
+  ['p1', 11.5], ['p2', 14.5], ['p3', 17], ['k2', 19.2], ['p4', 21.6], ['p5', 25.5],
+  ['a1', 32], ['k3', 34.2], ['a2', 36.8], ['a3', 41], ['a4', 45],
+  ['w1', 51.5], ['k4', 54.5], ['w2', 58], ['w3', 63.5],
   ['r1', 68.5], ['r2', 73.5], ['r3', 77], ['r4', 82.5], ['r5', 86.5], ['r6', 88.5],
 ];
 const voice = { manifest: null, buffers: {}, played: new Set() };
@@ -109,39 +109,75 @@ async function loadVoices() {
   }
 }
 let voiceUntil = 0;
+const levelQueue = [];
+function speak(id) {
+  const info = voice.manifest && voice.manifest[id];
+  if (!info) return;
+  ui.say(info.text, Math.max(3200, info.duration * 1000 + 600));
+  const buf = voice.buffers[id];
+  if (buf && !audio.muted) {
+    audio.playVoice(buf, 1.0);
+    audio.duck(true);
+    voiceUntil = audio.ctx.currentTime + buf.duration + 0.4;
+  }
+}
 function narrate(bar) {
   if (!voice.manifest) return;
-  for (const [id, start] of NARRATION) {
-    if (voice.played.has(id) || bar < start) continue;
-    if (bar > start + 1.2) { voice.played.add(id); continue; }
-    voice.played.add(id);
-    const info = voice.manifest[id];
-    if (!info) continue;
-    ui.say(info.text, Math.max(3200, info.duration * 1000 + 600));
-    const buf = voice.buffers[id];
-    if (buf && !audio.muted) {
-      audio.playVoice(buf, 1.0);
-      audio.duck(true);
-      voiceUntil = audio.ctx.currentTime + buf.duration + 0.3;
-    }
-  }
-  if (voiceUntil && audio.ctx.currentTime > voiceUntil) {
+  const free = !voiceUntil || audio.ctx.currentTime > voiceUntil;
+  if (voiceUntil && free) {
     voiceUntil = 0;
     audio.duck(false);
   }
+  if (!free) return;
+  for (const [id, start] of NARRATION) {
+    if (voice.played.has(id) || bar < start) continue;
+    voice.played.add(id);
+    if (bar > start + 1.5) continue;
+    speak(id);
+    return;
+  }
+  if (levelQueue.length) speak(levelQueue.shift());
 }
 
 let stars = 0;
 let actOrbs = 0;
-let holdSeconds = 0;
+let xp = 0;
+let level = 1;
+let calmUntil = 0;
+const XP_PER_STAR = 450;
+const LEVEL_AT = [0, 3, 6, 9, 12];
+const LEVEL_NAME = ['ember', 'bloom', 'wings', 'lanterns', 'sky'];
+const LEVEL_LINE = [null, 'l2', 'l3', 'l4', 'l5'];
+const LIGHT = {
+  gold:  { col: 0xffd27a, name: 'memory' },
+  green: { col: 0x7ae89a, name: 'growth' },
+  rose:  { col: 0xff8fb8, name: 'warmth' },
+  blue:  { col: 0x8cc8ff, name: 'calm' },
+};
+const FAVOURITE = { dawn: 'gold', play: 'green', autumn: 'rose', winter: 'blue', release: null };
 function lightStar(n = 1) {
   const before = stars;
   stars = Math.min(12, stars + n);
   if (stars > before) {
     ui.setStars(stars);
     buzz(30);
+    sparks.burst(lantern.position, 0xffe6a0, 40, 4, 2, 0.5);
+    while (level < 5 && stars >= LEVEL_AT[level]) {
+      level++;
+      world.setLevel(level);
+      levelQueue.push(LEVEL_LINE[level - 1]);
+      ui.levelUp(LEVEL_NAME[level - 1]);
+      world.bloomPulse();
+      buzz([40, 60, 40, 60, 80]);
+    }
   }
 }
+function addXp(n) {
+  xp += n;
+  while (stars < 12 && xp >= (stars + 1) * XP_PER_STAR) lightStar(1);
+  ui.setXp(stars >= 12 ? 1 : (xp - stars * XP_PER_STAR) / XP_PER_STAR, level, LEVEL_NAME[level - 1]);
+}
+let holdSeconds = 0;
 
 const audio = new AudioEngine();
 let paused = false;
@@ -214,13 +250,20 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 const ORB_COUNT = 40;
 const orbGeo = new THREE.SphereGeometry(0.18, 12, 12);
-const orbMat = new THREE.MeshStandardMaterial({ color: 0x221100, emissive: 0xffe27a, emissiveIntensity: 2.4, roughness: 0.4 });
+const orbMats = {};
+const orbHaloTex = dotTexture();
+for (const [k, v] of Object.entries(LIGHT)) {
+  orbMats[k] = new THREE.MeshStandardMaterial({ color: 0x120a04, emissive: v.col, emissiveIntensity: 2.4, roughness: 0.4 });
+}
 const orbs = [];
 for (let i = 0; i < ORB_COUNT; i++) {
-  const m = new THREE.Mesh(orbGeo, orbMat);
+  const m = new THREE.Mesh(orbGeo, orbMats.gold);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: orbHaloTex, color: 0xffd27a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.setScalar(1.3);
+  m.add(halo);
   m.visible = false;
   scene.add(m);
-  orbs.push({ mesh: m, active: false, degree: 0, drift: 0 });
+  orbs.push({ mesh: m, halo, active: false, degree: 0, drift: 0, kind: 'gold', fav: false });
 }
 
 const motes = new THREE.Points(
@@ -258,8 +301,8 @@ function updateFlow() {
 function applyAct(act, instant = false) {
   currentAct = act;
   actOrbs = 0;
+  ui.setFavourite(FAVOURITE[act], LIGHT);
   const a = ACTS[act];
-  orbMat.emissive.set(a.orb);
   world.setAct(act, instant);
   audio.setStems({ box: 0, pad: 0, harp: 0, bass: 0, strings: 0, kick: 0, wind: 0, heart: 0, choir: 0, ...a.stems });
   if (act === 'autumn') world.placeSwing(lantern.position.z - 52);
@@ -292,6 +335,14 @@ function spawnOrb(spread) {
   o.active = true;
   o.degree = degreeWalk = Math.max(-3, Math.min(9, degreeWalk + Math.round((Math.random() - 0.5) * 3)));
   o.drift = currentAct === 'autumn' ? (Math.random() - 0.5) * 2 : 0;
+  const fav = FAVOURITE[currentAct];
+  const r = Math.random();
+  const others = Object.keys(LIGHT).filter((k) => k !== fav);
+  o.kind = currentAct === 'dawn' ? 'gold' : fav && r < 0.34 ? fav : others[Math.floor(Math.random() * others.length)];
+  o.fav = o.kind === fav;
+  o.mesh.material = orbMats[o.kind];
+  o.halo.material.color.setHex(LIGHT[o.kind].col);
+  o.mesh.userData.base = o.fav ? 1.35 : 1;
   o.mesh.position.set((Math.random() - 0.5) * spread, (Math.random() - 0.3) * (spread * 0.5), lantern.position.z - 45);
   o.mesh.visible = true;
 }
@@ -299,17 +350,26 @@ function spawnOrb(spread) {
 function collect(o) {
   o.active = false;
   o.mesh.visible = false;
+  const kind = o.kind;
   audio.playNote(o.degree);
-  sparks.burst(o.mesh.position, ACTS[currentAct].orb, 12, 2.4, 1.1);
-  buzz(18);
+  sparks.burst(o.mesh.position, LIGHT[kind].col, o.fav ? 26 : 12, 2.4, 1.1);
+  buzz(o.fav ? [18, 40, 30] : 18);
   collected++;
   actOrbs++;
-  if (currentAct === 'dawn' && (actOrbs === 3 || actOrbs === 6)) lightStar(1);
-  else if ((currentAct === 'play' || currentAct === 'autumn') && actOrbs % 8 === 0) lightStar(1);
   combo++;
   comboTimer = 3;
+  const mult = 1 + Math.min(combo, 10) * 0.1;
+  const base = currentAct === 'release' ? 20 : o.fav ? 30 : 10;
+  addXp(Math.round(base * mult));
+  if (kind === 'green') world.bloomPulse();
+  if (kind === 'rose') flameSize = Math.min(1.7, flameSize + 0.3);
+  if (kind === 'blue') {
+    calmUntil = performance.now() + 7000;
+    audio.playNote(o.degree + 2, 0, false);
+  }
+  if (o.fav) ui.favFlash(LIGHT[kind].name);
   updateFlow();
-  flameSize = Math.min(1.5, flameSize + 0.05);
+  flameSize = Math.min(1.7, flameSize + 0.05);
 }
 
 function resize() {
@@ -385,7 +445,8 @@ function frame() {
   lantern.position.x += (wantX * spread * 0.5 - lantern.position.x) * Math.min(1, dt * 3.2);
   lantern.position.y += (targetY - lantern.position.y) * Math.min(1, dt * (winter ? 1.4 : 3.2));
   lantern.position.y += Math.sin(t * 0.8) * 0.004;
-  lantern.position.z -= dt * (act === 'dawn' ? 4 : winter ? 3 : 6);
+  const calm = performance.now() < calmUntil ? 0.65 : 1;
+  lantern.position.z -= dt * calm * (act === 'dawn' ? 4 : winter ? 3 : 6);
 
   let size = 1;
   if (winter) size = input.hold ? 0.75 : 0.4;
@@ -426,7 +487,7 @@ function frame() {
       if (!o.active) continue;
       o.mesh.position.x += o.drift * dt;
       o.mesh.position.y += Math.sin(t * 2 + o.degree) * dt * 0.1;
-      o.mesh.scale.setScalar(1 + Math.sin(t * 5 + o.degree) * 0.12);
+      o.mesh.scale.setScalar((o.mesh.userData.base || 1) * (1 + Math.sin(t * 5 + o.degree) * 0.12));
       if (o.mesh.position.z > camera.position.z) {
         o.active = false;
         o.mesh.visible = false;
@@ -455,11 +516,12 @@ function frame() {
   if (started && audio.ctx) {
     narrate(bar);
     if (bar > 4.8) ui.showStars();
+    if (bar > 9) ui.showLegend();
     if (winter && input.hold && flameSize > 0.6) {
       holdSeconds += dt;
-      if (holdSeconds >= 10) {
-        holdSeconds -= 10;
-        lightStar(1);
+      if (holdSeconds >= 1) {
+        holdSeconds -= 1;
+        addXp(5);
       }
     }
     if (bar >= 86.5 && stars < 12) lightStar(12 - stars);
@@ -468,7 +530,7 @@ function frame() {
 
   if (started && !ended && bar >= TOTAL_BARS + 1.5) {
     ended = true;
-    ui.showEnd(collected);
+    ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1]);
   }
 
   const pos = motes.geometry.attributes.position;
@@ -510,6 +572,10 @@ if (debug) {
     get collected() { return collected; },
     get quality() { return qualityLevel; },
     get stars() { return stars; },
+    get xp() { return xp; },
+    addXp,
+    orbs,
+    get level() { return level; },
     get pixelRatio() { return pixelRatio; },
     jump(bar) {
       audio.startTime -= (bar - audio.barFloat) * (60 / 72 / 2) * 8;

@@ -391,22 +391,22 @@ export class AudioEngine {
     o.stop(t + 0.25);
   }
 
-  playNote(degree, octave = 0) {
+  playNote(degree, octave = 0, rec = true) {
     if (!this.ctx) return;
     const note = 72 + octave * 12 + PENTA[((degree % 5) + 5) % 5] + Math.floor(degree / 5) * 12;
-    this.pending.push(note);
+    this.pending.push({ note, rec });
   }
 
   flushPending(step, t) {
     if (!this.pending.length || step % 1 !== 0) return;
     const bar = Math.floor(step / STEPS_PER_BAR);
     const act = actForBar(bar);
-    const batch = this.pending.splice(0, 2);
+    const batch = this.pending.splice(0, 3);
     this.pending.length = 0;
     const vel = 0.75 / Math.sqrt(batch.length);
-    for (const note of batch) {
-      this.bell(midi(Math.min(note, 96)), t, vel, 'harp', 2.2);
-      if (act !== 'release') this.melody.push({ step, note });
+    for (const { note, rec } of batch) {
+      this.bell(midi(Math.min(note, 96)), t, rec ? vel : vel * 0.6, 'harp', 2.2);
+      if (rec && act !== 'release') this.melody.push({ step, note });
     }
   }
 

@@ -130,5 +130,53 @@
     "text": "Thank you for carrying her.",
     "duration": 2.208,
     "bytes": 13248
+  },
+  "k1": {
+    "file": "k1.mp3",
+    "text": "Gold lights are memories. Rose is warmth. Blue is calm. Green is growth.",
+    "duration": 7.632,
+    "bytes": 45792
+  },
+  "k2": {
+    "file": "k2.mp3",
+    "text": "Spring was green. Find the green lights. They were her favourite.",
+    "duration": 5.736,
+    "bytes": 34416
+  },
+  "k3": {
+    "file": "k3.mp3",
+    "text": "In autumn, she reached for rose. Warmth, held close.",
+    "duration": 5.376,
+    "bytes": 32256
+  },
+  "k4": {
+    "file": "k4.mp3",
+    "text": "In the cold, she chose blue. Calm, when nothing else would stay.",
+    "duration": 5.784,
+    "bytes": 34704
+  },
+  "l2": {
+    "file": "l2.mp3",
+    "text": "The flowers are waking.",
+    "duration": 2.304,
+    "bytes": 13824
+  },
+  "l3": {
+    "file": "l3.mp3",
+    "text": "Something small has joined you.",
+    "duration": 2.376,
+    "bytes": 14256
+  },
+  "l4": {
+    "file": "l4.mp3",
+    "text": "Others are lighting lanterns for her.",
+    "duration": 2.688,
+    "bytes": 16128
+  },
+  "l5": {
+    "file": "l5.mp3",
+    "text": "The whole sky is carrying her now.",
+    "duration": 2.856,
+    "bytes": 17136
   }
 }

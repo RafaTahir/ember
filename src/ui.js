@@ -81,13 +81,72 @@ export function createUI({ onToggleMute, onResume, onRestart }) {
     dots.push(d);
     starDots.appendChild(d);
   }
-  starRow.append(starLabel, starDots);
+  const xpTrack = document.createElement('div');
+  Object.assign(xpTrack.style, { width: 'clamp(120px, 22vw, 220px)', height: '3px', borderRadius: '2px', background: 'rgba(255,230,184,0.15)', overflow: 'hidden', marginTop: '2px' });
+  const xpFill = document.createElement('div');
+  Object.assign(xpFill.style, { width: '0%', height: '100%', background: 'linear-gradient(90deg,#ffb04a,#ffe6b8)', transition: 'width 0.6s ease' });
+  xpTrack.appendChild(xpFill);
+  const xpName = document.createElement('div');
+  Object.assign(xpName.style, { fontFamily: SANS, fontSize: '0.58rem', letterSpacing: '0.26em', textTransform: 'uppercase', color: 'rgba(255,230,184,0.55)' });
+  xpName.textContent = 'ember';
+  starRow.append(starLabel, starDots, xpTrack, xpName);
+
+  const legend = make('div', {
+    position: 'fixed', left: 'calc(14px + env(safe-area-inset-left))', top: 'calc(18px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: '5px',
+    fontFamily: SANS, fontSize: '0.6rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,230,184,0.7)',
+    opacity: '0', transition: 'opacity 2s ease', pointerEvents: 'none', zIndex: '15',
+  });
+  const legendRows = {};
+  const banner = make('div', {
+    position: 'fixed', left: '0', right: '0', top: '22vh', textAlign: 'center', fontFamily: SERIF, fontStyle: 'italic', color: CREAM,
+    fontSize: 'clamp(1.4rem, 4.5vw, 2.6rem)', letterSpacing: '0.14em', opacity: '0', transition: 'opacity 1.2s ease, transform 2.4s ease',
+    transform: 'translateY(8px)', pointerEvents: 'none', textShadow: '0 0 24px rgba(255,170,80,0.8)', zIndex: '16',
+  });
+  const fav = make('div', {
+    position: 'fixed', left: '0', right: '0', top: '34vh', textAlign: 'center', fontFamily: SANS, fontSize: '0.7rem', letterSpacing: '0.3em',
+    textTransform: 'uppercase', color: CREAM, opacity: '0', transition: 'opacity 0.5s ease', pointerEvents: 'none', zIndex: '16',
+  });
+  let bannerTimer = 0;
+  let favTimer = 0;
   starRow.setAttribute('aria-label', 'Twelve notes of her lullaby');
 
   let whisperTimer = 0;
   let hintTimer = 0;
 
   return {
+    showLegend() {
+      legend.style.opacity = '1';
+    },
+    setFavourite(key, LIGHT) {
+      legend.innerHTML = '';
+      for (const [k, v] of Object.entries(LIGHT)) {
+        const row = document.createElement('div');
+        const hex = '#' + v.col.toString(16).padStart(6, '0');
+        row.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;background:' + hex + ';box-shadow:0 0 8px ' + hex + '"></span>' + v.name + (k === key ? ' &#9733;' : '');
+        row.style.opacity = k === key ? '1' : '0.6';
+        legend.appendChild(row);
+      }
+    },
+    setXp(frac, level, name) {
+      xpFill.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%';
+      xpName.textContent = name;
+    },
+    levelUp(name) {
+      banner.textContent = name;
+      banner.style.opacity = '1';
+      banner.style.transform = 'translateY(0)';
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => {
+        banner.style.opacity = '0';
+        banner.style.transform = 'translateY(-8px)';
+      }, 2600);
+    },
+    favFlash(name) {
+      fav.textContent = '+ ' + name;
+      fav.style.opacity = '1';
+      clearTimeout(favTimer);
+      favTimer = setTimeout(() => (fav.style.opacity = '0'), 900);
+    },
     showStars() {
       starRow.style.opacity = '1';
     },
@@ -126,8 +185,9 @@ export function createUI({ onToggleMute, onResume, onRestart }) {
       pauseEl.style.opacity = p ? '1' : '0';
       pauseEl.style.pointerEvents = p ? 'auto' : 'none';
     },
-    showEnd(count) {
-      endCount.textContent = (count === 1 ? 'you carried 1 light home' : 'you carried ' + count + ' lights home') + ' · twelve notes, gathered';
+    showEnd(count, stars, level, name) {
+      endCount.textContent = (count === 1 ? 'you carried 1 light home' : 'you carried ' + count + ' lights home') + ' · ' + stars + ' of twelve notes by your own hand · the world became: ' + name;
+      legend.style.opacity = '0';
       starRow.style.opacity = '0';
       endEl.style.opacity = '1';
       endEl.style.pointerEvents = 'auto';
