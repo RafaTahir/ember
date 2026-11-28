@@ -270,8 +270,10 @@ function frame() {
       if (o.mesh.position.z > camera.position.z) {
         o.active = false;
         o.mesh.visible = false;
-      } else if (o.mesh.position.distanceTo(lantern.position) < 1.0) {
-        collect(o);
+      } else {
+        const d = o.mesh.position.distanceTo(lantern.position);
+        if (d < 4.5) o.mesh.position.lerp(lantern.position, Math.min(1, dt * (4.5 - d) * 0.9));
+        if (d < 1.5) collect(o);
       }
     }
   }

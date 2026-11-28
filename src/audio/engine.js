@@ -325,8 +325,13 @@ export class AudioEngine {
 
   buildReplay() {
     this.replay.clear();
-    const notes = this.melody;
-    if (!notes.length) return;
+    const notes = this.melody.slice();
+    const fallback = [72, 76, 79, 76, 81, 79, 76, 74, 72, 79, 84, 81, 79, 76, 74, 72];
+    let s = notes.length ? notes[notes.length - 1].step : 0;
+    while (notes.length < 12) {
+      s += 3;
+      notes.push({ step: s, note: fallback[notes.length % fallback.length] });
+    }
     const first = notes[0].step;
     const span = Math.max(1, notes[notes.length - 1].step - first);
     const startStep = (RELEASE_BAR + 2) * STEPS_PER_BAR;
