@@ -703,9 +703,12 @@ export function createWorld(scene, camera, opts = {}) {
     return { ...L, mesh: m };
   });
 
+  const cloudU = { value: 0.4 };
   const groundMat = new THREE.MeshStandardMaterial({ color: cur.ground.clone(), roughness: 0.82, metalness: 0.05 });
   groundMat.onBeforeCompile = (shader) => {
     shader.uniforms.uDirt = dirtU;
+    shader.uniforms.uTime = timeU;
+    shader.uniforms.uCloud = cloudU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vWP;\n${GLSL_H}`)
       .replace('#include <beginnormal_vertex>', `
@@ -719,14 +722,16 @@ export function createWorld(scene, camera, opts = {}) {
         #endif`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = wp0;\n transformed.y += hh(wp0);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vWP; uniform float uDirt;\n${GLSL_NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vWP; uniform float uDirt; uniform float uTime; uniform float uCloud;\n${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float gn = fbm(vWP * 0.45);
         float gn2 = fbm(vWP * 0.06 + 7.0);
         float gn3 = fbm(vWP * 0.13 + 3.0);
+        float cShadow = fbm(vWP * 0.024 + vec2(uTime * 0.032, uTime * 0.012));
         diffuseColor.rgb *= 0.7 + 0.55 * gn;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.02, 0.78), smoothstep(0.45, 0.75, gn2));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.26, 0.17) * (0.7 + 0.6 * gn), smoothstep(0.66, 0.8, gn3) * uDirt);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.26, 0.17) * (0.7 + 0.6 * gn), smoothstep(0.66, 0.8, gn3) * uDirt);
+        diffuseColor.rgb *= 1.0 - smoothstep(0.46, 0.72, cShadow) * 0.22 * uCloud;`);
   };
   const GSEG = 1.25;
   const groundGeo = new THREE.PlaneGeometry(200, 170, Math.round(200 / GSEG), Math.round(170 / GSEG));
@@ -792,6 +797,83 @@ export function createWorld(scene, camera, opts = {}) {
   }
   pond.add(lilyGroup);
   scene.add(pond);
+
+  // Ancient Stone Lantern Shrines (Tōrō) along the scenic meadow trail
+  const SHRINE_COUNT = 4;
+  const shrines = [];
+  const shrineStoneMat = new THREE.MeshStandardMaterial({
+    color: 0x6e6b66, roughness: 0.95, flatShading: true,
+  });
+  patch(shrineStoneMat, { fade: 84 });
+
+  const shrineRoofGeo = new THREE.ConeGeometry(0.72, 0.32, 4);
+  shrineRoofGeo.rotateY(Math.PI / 4);
+  const shrineBaseGeo = new THREE.BoxGeometry(0.75, 0.18, 0.75);
+  const shrinePostGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.7, 6);
+  const shrineMidGeo = new THREE.BoxGeometry(0.62, 0.12, 0.62);
+
+  const shrineGroup = new THREE.Group();
+  for (let i = 0; i < SHRINE_COUNT; i++) {
+    const s = new THREE.Group();
+    const base = new THREE.Mesh(shrineBaseGeo, shrineStoneMat);
+    base.position.y = 0.09;
+    const post = new THREE.Mesh(shrinePostGeo, shrineStoneMat);
+    post.position.y = 0.52;
+    const mid = new THREE.Mesh(shrineMidGeo, shrineStoneMat);
+    mid.position.y = 0.94;
+    const roof = new THREE.Mesh(shrineRoofGeo, shrineStoneMat);
+    roof.position.y = 1.35;
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), shrineStoneMat);
+    finial.position.y = 1.55;
+
+    const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: warmGlowTex, color: 0xffd27a, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    flame.position.y = 1.08;
+    flame.scale.set(1.4, 1.4, 1);
+
+    s.add(base, post, mid, roof, finial, flame);
+    const side = (i % 2 === 0) ? -1 : 1;
+    const sx = side * rand(5.5, 9.5);
+    const sz = -32 - i * 44;
+    s.position.set(sx, GROUND_Y + groundH(sx, sz), sz);
+    shrineGroup.add(s);
+    shrines.push({ group: s, flame, lit: false, worldPos: s.position });
+  }
+  scene.add(shrineGroup);
+
+  // Updraft Thermal Wind Vortexes (gentle swirling columns of starlight, leaves and petals)
+  const UPDRAFT_COUNT = 3;
+  const updrafts = [];
+  const UPDRAFT_PARTICLES = 36;
+  const updraftGeo = new THREE.BufferGeometry();
+  const updraftPos = new Float32Array(UPDRAFT_COUNT * UPDRAFT_PARTICLES * 3);
+  const updraftCol = new Float32Array(UPDRAFT_COUNT * UPDRAFT_PARTICLES * 3);
+  const updraftPhases = new Float32Array(UPDRAFT_COUNT * UPDRAFT_PARTICLES);
+  const updraftSpeeds = new Float32Array(UPDRAFT_COUNT * UPDRAFT_PARTICLES);
+
+  for (let u = 0; u < UPDRAFT_COUNT; u++) {
+    const side = u % 2 === 0 ? -1 : 1;
+    const ux = side * rand(2.5, 7.5);
+    const uz = -28 - u * 48;
+    updrafts.push({
+      x: ux, y: GROUND_Y + groundH(ux, uz), z: uz,
+      radius: 3.2, height: 6.5, cooldown: 0,
+    });
+    for (let p = 0; p < UPDRAFT_PARTICLES; p++) {
+      const idx = (u * UPDRAFT_PARTICLES + p);
+      updraftPhases[idx] = Math.random() * Math.PI * 2;
+      updraftSpeeds[idx] = 0.8 + Math.random() * 0.9;
+    }
+  }
+  updraftGeo.setAttribute('position', new THREE.BufferAttribute(updraftPos, 3));
+  updraftGeo.setAttribute('color', new THREE.BufferAttribute(updraftCol, 3));
+  const updraftMat = new THREE.PointsMaterial({
+    size: 0.42, map: dotTexture(), vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const updraftPoints = new THREE.Points(updraftGeo, updraftMat);
+  updraftPoints.frustumCulled = false;
+  scene.add(updraftPoints);
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
@@ -1826,6 +1908,69 @@ export function createWorld(scene, camera, opts = {}) {
     if (objectiveFilled) {
       pulse = Math.max(pulse, 0.45 + 0.25 * Math.sin(t * 1.8));
     }
+
+    cloudU.value = cur.cloud;
+
+    // Animate and recycle ancient shrines
+    for (let i = 0; i < SHRINE_COUNT; i++) {
+      const s = shrines[i];
+      if (s.lit) {
+        const flk = 0.9 + Math.sin(t * 11 + i * 3) * 0.1;
+        s.flame.scale.setScalar(1.5 * flk);
+        s.flame.material.opacity = Math.min(1.0, s.flame.material.opacity + dt * 2.2);
+      }
+      if (s.group.position.z > cam.z + 14) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const nx = side * rand(5.5, 9.5);
+        const nz = cam.z - rand(45, 120);
+        s.group.position.set(nx, GROUND_Y + groundH(nx, nz), nz);
+        s.lit = false;
+        s.flame.material.opacity = 0.0;
+      }
+    }
+
+    // Animate and recycle updraft thermal wind vortexes
+    const uPosArr = updraftGeo.attributes.position.array;
+    const uColArr = updraftGeo.attributes.color.array;
+    for (let u = 0; u < UPDRAFT_COUNT; u++) {
+      const upd = updrafts[u];
+      if (upd.cooldown > 0) upd.cooldown -= dt;
+      if (upd.z > cam.z + 14) {
+        const side = u % 2 === 0 ? -1 : 1;
+        upd.x = side * rand(2.5, 7.5);
+        upd.z = cam.z - rand(45, 110);
+        upd.y = GROUND_Y + groundH(upd.x, upd.z);
+      }
+      for (let p = 0; p < UPDRAFT_PARTICLES; p++) {
+        const idx = u * UPDRAFT_PARTICLES + p;
+        const i3 = idx * 3;
+        const phase = updraftPhases[idx] + t * updraftSpeeds[idx] * 2.2;
+        const cycle = ((t * 0.45 * updraftSpeeds[idx] + p / UPDRAFT_PARTICLES) % 1.0);
+        const curY = cycle * upd.height;
+        const r = upd.radius * (0.35 + 0.65 * cycle);
+
+        uPosArr[i3] = upd.x + Math.cos(phase) * r;
+        uPosArr[i3 + 1] = upd.y + curY;
+        uPosArr[i3 + 2] = upd.z + Math.sin(phase) * r;
+
+        const fade = Math.sin(cycle * Math.PI);
+        if (curAct === 'autumn') {
+          uColArr[i3] = 1.0 * fade;
+          uColArr[i3 + 1] = 0.62 * fade;
+          uColArr[i3 + 2] = 0.25 * fade;
+        } else if (curAct === 'play') {
+          uColArr[i3] = 0.52 * fade;
+          uColArr[i3 + 1] = 0.95 * fade;
+          uColArr[i3 + 2] = 0.6 * fade;
+        } else {
+          uColArr[i3] = 1.0 * fade;
+          uColArr[i3 + 1] = 0.88 * fade;
+          uColArr[i3 + 2] = 0.55 * fade;
+        }
+      }
+    }
+    updraftGeo.attributes.position.needsUpdate = true;
+    updraftGeo.attributes.color.needsUpdate = true;
   }
 
   function checkCandles(pos) {
@@ -1862,5 +2007,35 @@ export function createWorld(scene, camera, opts = {}) {
     return false;
   }
 
-  return { update, setAct, placeSwing, setLateral, setLevel, bloomPulse, checkCandles, checkSwing, checkFireflies, fireflyLeader, swing, house };
+  function checkShrines(pos) {
+    let newlyLit = 0;
+    for (const s of shrines) {
+      if (!s.lit && s.worldPos.distanceTo(pos) < 4.4) {
+        s.lit = true;
+        s.flame.material.opacity = 0.95;
+        newlyLit++;
+      }
+    }
+    return newlyLit;
+  }
+
+  function checkUpdraft(pos) {
+    for (const u of updrafts) {
+      if (u.cooldown > 0) continue;
+      const dx = pos.x - u.x;
+      const dz = pos.z - u.z;
+      const dy = pos.y - u.y;
+      if (dx * dx + dz * dz < u.radius * u.radius && dy >= -0.5 && dy <= u.height + 1.2) {
+        u.cooldown = 2.5;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return {
+    update, setAct, placeSwing, setLateral, setLevel, bloomPulse,
+    checkCandles, checkSwing, checkFireflies, checkShrines, checkUpdraft,
+    fireflyLeader, swing, house, shrines,
+  };
 }

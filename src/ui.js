@@ -502,18 +502,20 @@ export function createUI({
       spinBtn.style.opacity = '0';
       spinBtn.style.pointerEvents = 'none';
     },
-    pulseReplayStar(idx) {
+    pulseReplayStar(idx, degree = 0) {
       const i = idx % 12;
       const d = endDots[i];
       if (!d) return;
-      d.style.transform = 'scale(1.75)';
+      const HUES = ['#ffd27a', '#7ae89a', '#8cc8ff', '#ff8fb8', '#fde047', '#a5f3fc', '#f472b6'];
+      const hue = HUES[Math.abs(degree || 0) % HUES.length];
+      d.style.transform = 'scale(1.85)';
       d.style.background = '#ffffff';
-      d.style.boxShadow = '0 0 16px #ffffff';
+      d.style.boxShadow = '0 0 22px 5px ' + hue;
       setTimeout(() => {
-        d.style.transform = 'scale(1)';
-        d.style.background = '#ffe29a';
-        d.style.boxShadow = '0 0 10px #ffc864';
-      }, 450);
+        d.style.transform = 'scale(1.22)';
+        d.style.background = hue;
+        d.style.boxShadow = '0 0 12px 2px ' + hue;
+      }, 480);
     },
   };
 }

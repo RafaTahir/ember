@@ -640,11 +640,11 @@ audio.onBar = (bar, act) => {
   if (bar === 69) ui.hint('you can let go now', 5000);
   if (bar >= TOTAL_BARS - 1 && !finished) finished = true;
 };
-audio.onReplay = () => {
-  sparks.burst(lantern.position, 0xfff0c0, 18, 3, 1.6, 0.6);
-  buzz(12);
+audio.onReplay = (degree) => {
+  sparks.burst(lantern.position, 0xfff0c0, 24, 3.5, 1.8, 0.6);
+  buzz(14);
   lightStar(1);
-  ui.pulseReplayStar(replayStarIdx++);
+  ui.pulseReplayStar(replayStarIdx++, degree);
 };
 
 function spawnOrb(spread) {
@@ -907,6 +907,17 @@ function frame() {
       }
     }
 
+    // Ignite ancient stone shrines struck by the shine field
+    const struckShrines = world.checkShrines(new THREE.Vector3(gx, gy, gz));
+    if (struckShrines > 0) {
+      audio.playNote(2, 1, false);
+      audio.playNote(6, 2, false);
+      sparks.burst(new THREE.Vector3(gx, gy + 1, gz), 0xffd27a, 32 * struckShrines, 3.6, 1.8);
+      buzz([25, 45, 60]);
+      addXp(35 * struckShrines);
+      ui.favFlash('shrine ignited by light');
+    }
+
     if (p >= 1) {
       shineState.active = false;
       beamMesh.visible = false;
@@ -995,6 +1006,28 @@ function frame() {
       addXp(25);
       ui.favFlash('the swing sways...');
     }
+  }
+
+  // Micro-verb: Ancient stone shrines
+  const shrinesLit = world.checkShrines(lantern.position);
+  if (shrinesLit > 0) {
+    audio.playNote(2, 1, false);
+    audio.playNote(6, 2, false);
+    sparks.burst(lantern.position, 0xffd27a, 28 * shrinesLit, 3.2, 1.6);
+    buzz([20, 35, 45]);
+    addXp(30 * shrinesLit);
+    ui.favFlash('ancient shrine awakened');
+  }
+
+  // Micro-verb: Updraft thermal wind vortexes (buoyant aerodynamic lift)
+  if (world.checkUpdraft(lantern.position)) {
+    lantern.position.y += dt * 5.2;
+    flameSize = Math.min(1.8, flameSize + 0.25);
+    audio.playNote(5, 2, false);
+    sparks.burst(lantern.position, 0xffe8a0, 16, 2.8, 1.2, 0.4);
+    buzz(16);
+    addXp(15);
+    ui.favFlash('riding wind draft');
   }
 
   if (started && !finished) {
