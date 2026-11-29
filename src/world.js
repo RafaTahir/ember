@@ -1226,7 +1226,25 @@ export function createWorld(scene, camera, opts = {}) {
   porchAwning.position.set(0.2, 2.2, 2.5);
   porchAwning.rotation.x = 0.15;
 
-  house.add(body, roof, chimney, win1, win2, winGable, windowGlow, door, porchDeck, post1, post2, porchAwning);
+  const porchLantern = new THREE.Group();
+  porchLantern.position.set(-0.85, 2.05, 2.9);
+  const lanternRing = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 4, 12), woodDark);
+  lanternRing.position.y = 0.05;
+  const lanternGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 0.16, 6),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.5, 1.8, 0.9) })
+  );
+  lanternGlass.position.y = -0.05;
+  const lanternRoof = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.08, 6), woodDark);
+  lanternRoof.position.y = 0.06;
+  const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: warmGlowTex, color: 0xffa44a, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  lanternGlow.scale.set(1.1, 1.1, 1);
+  lanternGlow.position.y = -0.05;
+  porchLantern.add(lanternRing, lanternGlass, lanternRoof, lanternGlow);
+
+  house.add(body, roof, chimney, win1, win2, winGable, windowGlow, door, porchDeck, post1, post2, porchAwning, porchLantern);
 
   const SMOKE_COUNT = 7;
   const smokePuffs = [];
@@ -1551,6 +1569,8 @@ export function createWorld(scene, camera, opts = {}) {
         }
         c.stand.getWorldPosition(c.worldPos);
       }
+      porchLantern.rotation.z = Math.sin(t * 1.6) * (reduce ? 0.02 : 0.08);
+      porchLantern.rotation.x = Math.cos(t * 1.3) * (reduce ? 0.01 : 0.05);
       if (house.position.z > cam.z + 10) house.visible = false;
     }
 
