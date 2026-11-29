@@ -453,120 +453,176 @@ export function createWorld(scene, camera, opts = {}) {
   stars.renderOrder = -8;
   scene.add(stars);
 
-  // Altered Light Constellations for Twilight Voyage
-  let constellationGroup = null;
+  // Altered Light Constellations & Her Lullaby Constellation
+  let constellationGroup = new THREE.Group();
+  constellationGroup.renderOrder = -7.5;
   let constellationLines = null;
   let constellationNodes = null;
 
-  if (isTwilight) {
-    constellationGroup = new THREE.Group();
-    constellationGroup.renderOrder = -7.5;
+  const R = 146;
+  const constellationDefs = [
+    // 1. The Phoenix / Firebird (wings aloft)
+    {
+      center: [0.15, 0.55, -0.7],
+      nodes: [
+        [0, 0], [0.1, 0.12], [0.18, 0.22],
+        [-0.12, -0.05], [-0.26, -0.12],
+        [0.12, -0.15], [0.24, -0.22],
+        [-0.08, 0.15], [-0.18, 0.24],
+      ],
+      edges: [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [5, 6], [0, 7], [7, 8]],
+    },
+    // 2. The Celestial Hearth (W beacon)
+    {
+      center: [-0.65, 0.45, -0.45],
+      nodes: [
+        [-0.14, 0.08], [-0.07, -0.06], [0.0, 0.08], [0.07, -0.06], [0.14, 0.08],
+      ],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
+    },
+    // 3. The Lyra / Harp of Her Lullaby
+    {
+      center: [0.65, 0.48, -0.4],
+      nodes: [
+        [-0.08, 0.12], [0.08, 0.12], [0.1, -0.1], [-0.1, -0.1],
+        [0.0, 0.2],
+      ],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 4]],
+    },
+    // 4. The Lantern Bearer
+    {
+      center: [-0.25, 0.72, -0.4],
+      nodes: [
+        [0, 0.12], [0, 0.0], [0, -0.12],
+        [-0.1, 0.05], [0.1, 0.05],
+        [0.18, 0.16], [0.18, 0.08],
+      ],
+      edges: [[0, 1], [1, 2], [3, 1], [1, 4], [4, 5], [5, 6]],
+    },
+    // 5. The River of Souls (Celestial Arc)
+    {
+      center: [0.4, 0.65, 0.2],
+      nodes: [
+        [-0.2, -0.1], [-0.1, -0.04], [0.0, 0.02], [0.1, 0.06], [0.22, 0.08],
+      ],
+      edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
+    },
+  ];
 
-    const R = 146;
-    const constellationDefs = [
-      // 1. The Phoenix / Firebird (wings aloft)
-      {
-        center: [0.15, 0.55, -0.7],
-        nodes: [
-          [0, 0], [0.1, 0.12], [0.18, 0.22],
-          [-0.12, -0.05], [-0.26, -0.12],
-          [0.12, -0.15], [0.24, -0.22],
-          [-0.08, 0.15], [-0.18, 0.24],
-        ],
-        edges: [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [5, 6], [0, 7], [7, 8]],
-      },
-      // 2. The Celestial Hearth (W beacon)
-      {
-        center: [-0.65, 0.45, -0.45],
-        nodes: [
-          [-0.14, 0.08], [-0.07, -0.06], [0.0, 0.08], [0.07, -0.06], [0.14, 0.08],
-        ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
-      },
-      // 3. The Lyra / Harp of Her Lullaby
-      {
-        center: [0.65, 0.48, -0.4],
-        nodes: [
-          [-0.08, 0.12], [0.08, 0.12], [0.1, -0.1], [-0.1, -0.1],
-          [0.0, 0.2],
-        ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 4]],
-      },
-      // 4. The Lantern Bearer
-      {
-        center: [-0.25, 0.72, -0.4],
-        nodes: [
-          [0, 0.12], [0, 0.0], [0, -0.12],
-          [-0.1, 0.05], [0.1, 0.05],
-          [0.18, 0.16], [0.18, 0.08],
-        ],
-        edges: [[0, 1], [1, 2], [3, 1], [1, 4], [4, 5], [5, 6]],
-      },
-      // 5. The River of Souls (Celestial Arc)
-      {
-        center: [0.4, 0.65, 0.2],
-        nodes: [
-          [-0.2, -0.1], [-0.1, -0.04], [0.0, 0.02], [0.1, 0.06], [0.22, 0.08],
-        ],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
-      },
-    ];
+  const linePoints = [];
+  const nodePoints = [];
 
-    const linePoints = [];
-    const nodePoints = [];
-
-    for (const c of constellationDefs) {
-      const cx = c.center[0], cy = c.center[1], cz = c.center[2];
-      const star3D = [];
-      for (const [nx, ny] of c.nodes) {
-        let v = new THREE.Vector3(cx + nx, cy + ny, cz);
-        v.normalize().multiplyScalar(R);
-        star3D.push(v);
-        nodePoints.push(v.x, v.y, v.z);
-      }
-      for (const [i1, i2] of c.edges) {
-        const p1 = star3D[i1];
-        const p2 = star3D[i2];
-        linePoints.push(p1.x, p1.y, p1.z);
-        linePoints.push(p2.x, p2.y, p2.z);
-      }
+  for (const c of constellationDefs) {
+    const cx = c.center[0], cy = c.center[1], cz = c.center[2];
+    const star3D = [];
+    for (const [nx, ny] of c.nodes) {
+      let v = new THREE.Vector3(cx + nx, cy + ny, cz);
+      v.normalize().multiplyScalar(R);
+      star3D.push(v);
+      nodePoints.push(v.x, v.y, v.z);
     }
-
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePoints, 3));
-    constellationLines = new THREE.LineSegments(
-      lineGeo,
-      new THREE.LineBasicMaterial({
-        color: 0x8be8ff,
-        transparent: true,
-        opacity: 0.55,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      })
-    );
-
-    const nodeGeo = new THREE.BufferGeometry();
-    nodeGeo.setAttribute('position', new THREE.Float32BufferAttribute(nodePoints, 3));
-    constellationNodes = new THREE.Points(
-      nodeGeo,
-      new THREE.PointsMaterial({
-        color: 0xc8ffff,
-        size: 3.4,
-        sizeAttenuation: false,
-        map: dotTexture(),
-        transparent: true,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      })
-    );
-
-    constellationGroup.add(constellationLines);
-    constellationGroup.add(constellationNodes);
-    scene.add(constellationGroup);
+    for (const [i1, i2] of c.edges) {
+      const p1 = star3D[i1];
+      const p2 = star3D[i2];
+      linePoints.push(p1.x, p1.y, p1.z);
+      linePoints.push(p2.x, p2.y, p2.z);
+    }
   }
+
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePoints, 3));
+  constellationLines = new THREE.LineSegments(
+    lineGeo,
+    new THREE.LineBasicMaterial({
+      color: isTwilight ? 0x8be8ff : 0xffe6b8,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+
+  const nodeGeo = new THREE.BufferGeometry();
+  nodeGeo.setAttribute('position', new THREE.Float32BufferAttribute(nodePoints, 3));
+  constellationNodes = new THREE.Points(
+    nodeGeo,
+    new THREE.PointsMaterial({
+      color: isTwilight ? 0xc8ffff : 0xfffae0,
+      size: 3.4,
+      sizeAttenuation: false,
+      map: dotTexture(),
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+
+  constellationGroup.add(constellationLines);
+  constellationGroup.add(constellationNodes);
+  scene.add(constellationGroup);
+
+  // Dedicated 12-Star Celestial Lullaby Constellation linking overhead
+  const LULLABY_STAR_COUNT = 12;
+  const lullabyStarSprites = [];
+  const lullabyGroup = new THREE.Group();
+  lullabyGroup.renderOrder = -7.4;
+
+  const lullabyPoints = [];
+  const lullabyNodesPos = [];
+  const R_LULLABY = 144;
+  for (let i = 0; i < LULLABY_STAR_COUNT; i++) {
+    const tNorm = i / (LULLABY_STAR_COUNT - 1);
+    const theta = -0.58 + tNorm * 1.16;
+    const phi = 0.48 + 0.16 * Math.sin(tNorm * Math.PI);
+    const x = R_LULLABY * Math.sin(theta) * Math.cos(phi);
+    const y = R_LULLABY * Math.sin(phi);
+    const z = -R_LULLABY * Math.cos(theta) * Math.cos(phi);
+    lullabyNodesPos.push(new THREE.Vector3(x, y, z));
+  }
+
+  for (let i = 0; i < LULLABY_STAR_COUNT - 1; i++) {
+    const p1 = lullabyNodesPos[i];
+    const p2 = lullabyNodesPos[i + 1];
+    lullabyPoints.push(p1.x, p1.y, p1.z);
+    lullabyPoints.push(p2.x, p2.y, p2.z);
+  }
+
+  const lullabyLineGeo = new THREE.BufferGeometry();
+  lullabyLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lullabyPoints, 3));
+  lullabyLineGeo.setDrawRange(0, 0);
+
+  const lullabyLineMat = new THREE.LineBasicMaterial({
+    color: isTwilight ? 0xa5f3fc : 0xffd885,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const lullabyLines = new THREE.LineSegments(lullabyLineGeo, lullabyLineMat);
+  lullabyGroup.add(lullabyLines);
+
+  for (let i = 0; i < LULLABY_STAR_COUNT; i++) {
+    const p = lullabyNodesPos[i];
+    const spMat = new THREE.SpriteMaterial({
+      map: dotTexture(),
+      color: 0x8899aa,
+      transparent: true,
+      opacity: 0.2,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    const sp = new THREE.Sprite(spMat);
+    sp.position.copy(p);
+    sp.scale.setScalar(3.2);
+    lullabyGroup.add(sp);
+    lullabyStarSprites.push(sp);
+  }
+  scene.add(lullabyGroup);
 
   const cloudTex = cloudTexture();
   const CLOUDS = 9;
@@ -841,6 +897,32 @@ export function createWorld(scene, camera, opts = {}) {
     shrines.push({ group: s, flame, lit: false, worldPos: s.position });
   }
   scene.add(shrineGroup);
+
+  // Ascending Starlight Beacons for Lit Shrines
+  const SHRINE_BEACON_PARTICLES = 36;
+  const shrineBeaconPos = new Float32Array(SHRINE_BEACON_PARTICLES * 3);
+  const shrineBeaconPhases = new Float32Array(SHRINE_BEACON_PARTICLES);
+  const shrineBeaconIdx = new Uint8Array(SHRINE_BEACON_PARTICLES);
+  for (let i = 0; i < SHRINE_BEACON_PARTICLES; i++) {
+    shrineBeaconIdx[i] = i % SHRINE_COUNT;
+    shrineBeaconPhases[i] = Math.random();
+    shrineBeaconPos[i * 3 + 1] = -999;
+  }
+  const shrineBeaconGeo = new THREE.BufferGeometry();
+  shrineBeaconGeo.setAttribute('position', new THREE.BufferAttribute(shrineBeaconPos, 3));
+  const shrineBeaconMat = new THREE.PointsMaterial({
+    map: dotTexture(),
+    color: isTwilight ? 0xa5f3fc : 0xffe29a,
+    size: 2.2,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const shrineBeaconMesh = new THREE.Points(shrineBeaconGeo, shrineBeaconMat);
+  scene.add(shrineBeaconMesh);
 
   // Updraft Thermal Wind Vortexes (gentle swirling columns of starlight, leaves and petals)
   const UPDRAFT_COUNT = 3;
@@ -1613,8 +1695,32 @@ export function createWorld(scene, camera, opts = {}) {
     if (constellationGroup) {
       constellationGroup.position.copy(cam);
       const pulseRate = 0.55 + 0.35 * Math.sin(t * 1.2);
-      constellationLines.material.opacity = (0.35 + 0.25 * pulseRate) * Math.max(0.4, cur.stars);
-      constellationNodes.material.opacity = (0.7 + 0.3 * Math.sin(t * 1.8)) * Math.max(0.4, cur.stars);
+      constellationLines.material.opacity = (0.35 + 0.25 * pulseRate) * Math.max(0.35, cur.stars);
+      constellationNodes.material.opacity = (0.7 + 0.3 * Math.sin(t * 1.8)) * Math.max(0.35, cur.stars);
+    }
+    if (lullabyGroup) {
+      lullabyGroup.position.copy(cam);
+      const activeSegs = Math.max(0, starsCount - 1);
+      lullabyLineGeo.setDrawRange(0, Math.min(22, activeSegs * 2));
+      const celestialPulse = 0.8 + 0.2 * Math.sin(t * 2.4);
+      lullabyLines.material.opacity = objectiveFilled ? (0.95 * celestialPulse) : 0.72;
+
+      for (let i = 0; i < 12; i++) {
+        const sp = lullabyStarSprites[i];
+        if (i < starsCount) {
+          sp.material.color.setHex(isTwilight ? 0xa5f3fc : 0xffe29a);
+          sp.scale.setScalar(objectiveFilled ? (6.5 + 1.8 * Math.sin(t * 3.0 + i)) : (5.2 + 1.1 * Math.sin(t * 2.0 + i)));
+          sp.material.opacity = 0.95;
+        } else if (i === starsCount) {
+          sp.material.color.setHex(isTwilight ? 0x7be8ff : 0xffaa44);
+          sp.scale.setScalar(3.6 + 1.2 * Math.sin(t * 4.0));
+          sp.material.opacity = 0.55 + 0.35 * Math.sin(t * 4.0);
+        } else {
+          sp.material.color.setHex(0x708090);
+          sp.scale.setScalar(2.4);
+          sp.material.opacity = 0.18;
+        }
+      }
     }
 
     scene.fog.color.copy(cur.hor);
@@ -1928,6 +2034,25 @@ export function createWorld(scene, camera, opts = {}) {
         s.flame.material.opacity = 0.0;
       }
     }
+
+    // Animate ascending starlight beacons for lit shrines
+    const sbPos = shrineBeaconGeo.attributes.position.array;
+    for (let i = 0; i < SHRINE_BEACON_PARTICLES; i++) {
+      const sIdx = shrineBeaconIdx[i];
+      const s = shrines[sIdx];
+      if (s.lit) {
+        shrineBeaconPhases[i] = (shrineBeaconPhases[i] + dt * 0.52) % 1.0;
+        const prog = shrineBeaconPhases[i];
+        const rad = 0.18 + 0.36 * prog;
+        const ang = prog * Math.PI * 6 + i * 1.5;
+        sbPos[i * 3] = s.group.position.x + Math.cos(ang) * rad;
+        sbPos[i * 3 + 1] = s.group.position.y + 1.2 + prog * 6.8;
+        sbPos[i * 3 + 2] = s.group.position.z + Math.sin(ang) * rad;
+      } else {
+        sbPos[i * 3 + 1] = -999;
+      }
+    }
+    shrineBeaconGeo.attributes.position.needsUpdate = true;
 
     // Animate and recycle updraft thermal wind vortexes
     const uPosArr = updraftGeo.attributes.position.array;

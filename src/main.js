@@ -74,12 +74,19 @@ scene.add(flame);
 const lantern = new THREE.Group();
 const paperMat = new THREE.MeshStandardMaterial({
   color: 0xfff2d4,
-  emissive: 0xff9438,
+  emissive: isTwilight ? 0x5cd6ff : 0xff9438,
   emissiveIntensity: 1.15,
   roughness: 0.46,
   metalness: 0.04,
   side: THREE.DoubleSide,
 });
+
+const baseFlameColor = new THREE.Color(isTwilight ? 0x9be8ff : 0xffa24a);
+const basePaperEmissive = new THREE.Color(isTwilight ? 0x5cd6ff : 0xff9438);
+const currentFlameColor = baseFlameColor.clone();
+const currentPaperEmissive = basePaperEmissive.clone();
+const targetFlameColor = baseFlameColor.clone();
+const targetPaperEmissive = basePaperEmissive.clone();
 
 let tasselPivot;
 {
@@ -526,6 +533,9 @@ window.addEventListener('keydown', (e) => {
   }
   keys.add(k);
   if (e.key === ' ' || e.code === 'Space') {
+    if (!input.hold && started && !paused) {
+      audio.soarBreath(0.8);
+    }
     input.hold = true;
     e.preventDefault();
   }
@@ -674,6 +684,9 @@ function collect(o) {
   o.mesh.visible = false;
   const kind = o.kind;
   audio.playNote(o.degree);
+  const orbTint = new THREE.Color(LIGHT[kind].col);
+  targetFlameColor.copy(orbTint);
+  targetPaperEmissive.copy(orbTint);
   sparks.burst(o.mesh.position, LIGHT[kind].col, o.fav ? 26 : 12, 2.4, 1.1);
   if (isTwilight) {
     sparks.burst(o.mesh.position, 0xa5f3fc, 8, 3.2, 1.3);
@@ -826,6 +839,17 @@ function frame() {
   const flicker = 1 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.025;
   const comboHarmonic = combo >= 3 ? 1 + Math.sin(t * 4.2) * (0.05 * Math.min(combo, 8) / 8) : 1;
   const comboGlowMult = 1 + Math.min(combo, 10) * 0.08;
+
+  targetFlameColor.lerp(baseFlameColor, Math.min(1, dt * 0.75));
+  targetPaperEmissive.lerp(basePaperEmissive, Math.min(1, dt * 0.75));
+  currentFlameColor.lerp(targetFlameColor, Math.min(1, dt * 5.0));
+  currentPaperEmissive.lerp(targetPaperEmissive, Math.min(1, dt * 5.0));
+
+  flame.color.copy(currentFlameColor);
+  flameGlow.material.color.copy(currentFlameColor);
+  groundSpot.color.copy(currentFlameColor);
+  paperMat.emissive.copy(currentPaperEmissive);
+
   flame.position.copy(lantern.position);
   flame.intensity = (18 + Math.min(combo, 10) * 1.5) * flameSize * flicker * comboHarmonic;
   groundSpot.intensity = 3.8 * flameSize * flicker;
@@ -834,6 +858,10 @@ function frame() {
   flameGlow.scale.setScalar(1.3 * comboGlowMult * comboHarmonic);
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker * comboGlowMult);
   flameCore.scale.setScalar(1 + Math.min(combo, 8) * 0.06);
+
+  const altitudeBreeze = Math.max(0, (lantern.position.y - 1.2) * 0.04);
+  const holdBreeze = input.hold ? 0.06 : 0;
+  audio.targets.wind = Math.min(0.22, (winter ? 0.12 : 0.03) + altitudeBreeze + holdBreeze);
 
   const warmthActive = (winter || input.hold) && input.hold;
   warmthAura.scale.setScalar(warmthActive ? 2.5 + Math.sin(t * 3.5) * 0.15 : 0.001);
@@ -888,6 +916,14 @@ function frame() {
     ringMesh.position.set(gx, gy + 0.06, gz);
     ringMesh.scale.set(ringScale, 1, ringScale);
     ringMat.opacity = (1 - eased) * 0.85;
+
+    if (Math.random() < 0.45) {
+      const ringAng = Math.random() * Math.PI * 2;
+      const spX = gx + Math.cos(ringAng) * (ringScale * 0.48);
+      const spZ = gz + Math.sin(ringAng) * (ringScale * 0.48);
+      const spY = GROUND_Y + groundH(spX, spZ) + 0.12;
+      sparks.burst(new THREE.Vector3(spX, spY, spZ), 0xffe29a, 2, 1.4, 0.6, 0.2);
+    }
 
     beamMesh.visible = true;
     beamMesh.position.set(gx, lantern.position.y, gz);
@@ -1024,6 +1060,7 @@ function frame() {
     lantern.position.y += dt * 5.2;
     flameSize = Math.min(1.8, flameSize + 0.25);
     audio.playNote(5, 2, false);
+    audio.soarBreath(1.15);
     sparks.burst(lantern.position, 0xffe8a0, 16, 2.8, 1.2, 0.4);
     buzz(16);
     addXp(15);

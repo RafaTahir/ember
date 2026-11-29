@@ -297,6 +297,50 @@ export class AudioEngine {
     noiseSrc.stop(t + dur + 0.02);
   }
 
+  soarBreath(intensity = 1) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.01;
+    const dur = 0.55;
+    const peakGain = 0.04 * Math.min(1.2, intensity);
+
+    const noiseLen = Math.floor(ctx.sampleRate * dur);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0;
+    for (let i = 0; i < noiseLen; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.98 * b0 + white * 0.12;
+      b1 = 0.92 * b1 + white * 0.18;
+      data[i] = (b0 + b1) * 0.05;
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(450, t);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.setValueAtTime(0.85, t);
+    bp.frequency.setValueAtTime(520, t);
+    bp.frequency.exponentialRampToValueAtTime(1020, t + dur * 0.4);
+    bp.frequency.exponentialRampToValueAtTime(480, t + dur);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, t);
+    noiseGain.gain.linearRampToValueAtTime(peakGain, t + dur * 0.3);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    noiseSrc.connect(hp).connect(bp).connect(noiseGain);
+    noiseGain.connect(this.stems.wind || this.dry);
+    if (this.reverb) noiseGain.connect(this.reverb);
+    noiseSrc.start(t);
+    noiseSrc.stop(t + dur + 0.02);
+  }
+
   zapImpact(degree = 0, intensity = 1) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
