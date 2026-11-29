@@ -1613,6 +1613,77 @@ export function createWorld(scene, camera, opts = {}) {
   house.position.set(6.5, GROUND_Y + groundH(6.5, -14), -14);
   scene.add(house);
 
+  // Sacred Vermilion Torii Gate Landmark (Gateway to the Sacred Mountain / Winter Grounds)
+  const torii = new THREE.Group();
+  const toriiWood = new THREE.MeshStandardMaterial({ color: 0x8e2c22, flatShading: true, roughness: 0.82 });
+  const toriiBlack = new THREE.MeshStandardMaterial({ color: 0x1f1917, flatShading: true, roughness: 0.88 });
+  patch(toriiWood, { fade: 85 });
+  patch(toriiBlack, { fade: 85 });
+
+  // Twin pillars (Hashira) with stone plinths
+  const postGeo = new THREE.CylinderGeometry(0.22, 0.26, 4.8, 8);
+  const baseStoneGeo = new THREE.CylinderGeometry(0.34, 0.42, 0.4, 8);
+  for (const sx of [-2.6, 2.6]) {
+    const post = new THREE.Mesh(postGeo, toriiWood);
+    post.position.set(sx, 2.4, 0);
+    post.rotation.z = -sx * 0.022;
+    const bStone = new THREE.Mesh(baseStoneGeo, stoneMat);
+    bStone.position.set(sx, 0.2, 0);
+    torii.add(post, bStone);
+  }
+
+  // Lower tie beam (Nuki) spanning between pillars
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.22, 0.35), toriiWood);
+  nuki.position.set(0, 3.4, 0);
+
+  // Upper lintel beams (Kasagi & Shimaki) with decorative black top
+  const shimaki = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.28, 0.46), toriiWood);
+  shimaki.position.set(0, 4.35, 0);
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.22, 0.54), toriiBlack);
+  kasagi.position.set(0, 4.58, 0);
+
+  // Twin hanging furin chimes swaying from the Kasagi
+  const toriiChimes = [];
+  for (const cx of [-1.6, 1.6]) {
+    const cGroup = new THREE.Group();
+    cGroup.position.set(cx, 4.2, 0);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 4), woodDark);
+    cord.position.y = -0.35;
+    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 6), toriiBlack);
+    bell.position.y = -0.72;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: warmGlowTex, color: 0xffd27a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    glow.position.y = -0.74;
+    glow.scale.setScalar(0.75);
+    cGroup.add(cord, bell, glow);
+    torii.add(cGroup);
+    toriiChimes.push(cGroup);
+  }
+
+  torii.add(nuki, shimaki, kasagi);
+  torii.visible = false;
+  scene.add(torii);
+
+  let toriiCooldown = 0;
+  function placeTorii(z) {
+    const x = 0;
+    torii.position.set(x, GROUND_Y + groundH(x, z), z);
+    torii.visible = true;
+  }
+
+  function checkTorii(pos) {
+    if (!torii.visible || !pos || toriiCooldown > 0) return false;
+    const dx = pos.x - torii.position.x;
+    const dz = pos.z - torii.position.z;
+    const dy = pos.y - torii.position.y;
+    if (Math.abs(dx) < 2.8 && Math.abs(dz) < 1.9 && dy >= 0.5 && dy <= 4.4) {
+      toriiCooldown = 5.0;
+      return true;
+    }
+    return false;
+  }
+
   function markDirty() {
     for (const m of [trunks, crowns, pines, shrubs, rocks, grass, wildflowers, mushrooms]) {
       m.instanceMatrix.needsUpdate = true;
@@ -1976,6 +2047,15 @@ export function createWorld(scene, camera, opts = {}) {
     }
     if (swingCooldown > 0) swingCooldown -= dt;
 
+    if (torii.visible) {
+      for (let i = 0; i < toriiChimes.length; i++) {
+        toriiChimes[i].rotation.z = Math.sin(t * 2.1 + i * 1.5) * (reduce ? 0.02 : 0.12);
+        toriiChimes[i].rotation.x = Math.cos(t * 1.7 + i * 1.5) * (reduce ? 0.01 : 0.08);
+      }
+      if (torii.position.z > cam.z + 14) torii.visible = false;
+    }
+    if (toriiCooldown > 0) toriiCooldown -= dt;
+
     if (pond.visible) {
       pond.position.z = Math.floor(cam.z / 90) * 90 - 35;
       pond.position.y = GROUND_Y + groundH(pond.position.x, pond.position.z) - 0.2;
@@ -2215,8 +2295,8 @@ export function createWorld(scene, camera, opts = {}) {
   }
 
   return {
-    update, setAct, placeSwing, setLateral, setLevel, bloomPulse,
-    checkCandles, checkSwing, checkFireflies, checkShrines, checkUpdraft, checkPond,
-    fireflyLeader, swing, house, shrines, pond,
+    update, setAct, placeSwing, placeTorii, setLateral, setLevel, bloomPulse,
+    checkCandles, checkSwing, checkFireflies, checkShrines, checkUpdraft, checkPond, checkTorii,
+    fireflyLeader, swing, house, shrines, pond, torii,
   };
 }

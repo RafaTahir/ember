@@ -24,6 +24,7 @@
     #title small { position: absolute; bottom: 6vh; opacity: 0.5; font-size: 0.85rem; letter-spacing: 0.1em; }
     #title.hidden { opacity: 0; pointer-events: none; }
     @keyframes pulse { 0%,100% { opacity: 0.35; } 50% { opacity: 0.9; } }
+    @keyframes starRipple { 0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.95; } 100% { transform: translate(-50%, -50%) scale(3.6); opacity: 0; } }
     @media (prefers-reduced-motion: reduce) { #title p { animation: none; } }
     @media (max-width: 640px) {
       #starRow { top: calc(56px + env(safe-area-inset-top)) !important; }

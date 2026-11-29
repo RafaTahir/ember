@@ -433,6 +433,7 @@ const rollState = spinState; // alias for backwards compatibility
 let tasselAngleX = 0, tasselAngleZ = 0;
 let tasselVelX = 0, tasselVelZ = 0;
 let prevLanternX = 0, prevLanternZ = 0;
+let lanternTilt = 0;
 
 function triggerSpin() {
   if (spinState.cooldown > 0 || !started || paused || ended) return;
@@ -639,6 +640,7 @@ function applyAct(act, instant = false) {
   }
   if (act === 'autumn') world.placeSwing(lantern.position.z - 52);
   if (act === 'winter') {
+    world.placeTorii(lantern.position.z - 48);
     buzz([60, 400, 60, 700]);
     ui.hint(coarse ? 'touch and hold to keep the light up' : 'hold space or click to keep the light up', 8000);
   }
@@ -968,14 +970,18 @@ function frame() {
   }
 
   lantern.rotation.x = rollRotX;
-  lantern.rotation.z = Math.sin(t * 0.9) * (reducedMotion ? 0.02 : 0.06) + rollRotZ;
+  lantern.rotation.z = Math.sin(t * 0.9) * (reducedMotion ? 0.02 : 0.06) + rollRotZ + (reducedMotion ? 0 : lanternTilt);
 
-  // Dynamic Tassel Physics
+  // Dynamic Tassel & Lantern Banking Physics
   if (tasselPivot) {
     const dX = lantern.position.x - prevLanternX;
     const dZ = lantern.position.z - prevLanternZ;
     prevLanternX = lantern.position.x;
     prevLanternZ = lantern.position.z;
+
+    const lateralVel = dX / Math.max(0.001, dt);
+    const targetTilt = -Math.max(-0.25, Math.min(0.25, lateralVel * 0.035));
+    lanternTilt += (targetTilt - lanternTilt) * Math.min(1, dt * 8.5);
 
     const spring = 22.0;
     const damping = 5.0;
@@ -1087,6 +1093,17 @@ function frame() {
     buzz(14);
     addXp(15);
     ui.favFlash('water reflects her light');
+  }
+
+  // Micro-verb: Sacred Torii Gate threshold
+  if (world.checkTorii(lantern.position)) {
+    audio.furinChime(88, 3);
+    audio.playNote(1, 2, false);
+    audio.playNote(5, 2, false);
+    sparks.burst(lantern.position, 0xffd27a, 38, 3.8, 1.8, 0.4);
+    buzz([30, 45, 55]);
+    addXp(35);
+    ui.favFlash('passing the sacred threshold');
   }
 
   if (started && !finished) {

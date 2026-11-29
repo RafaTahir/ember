@@ -213,7 +213,7 @@ export function createUI({
   for (let i = 0; i < 12; i++) {
     const d = document.createElement('div');
     Object.assign(d.style, {
-      width: 'clamp(8px, 1.4vw, 12px)', height: 'clamp(8px, 1.4vw, 12px)', borderRadius: '50%', background: 'rgba(255,230,184,0.18)',
+      position: 'relative', width: 'clamp(8px, 1.4vw, 12px)', height: 'clamp(8px, 1.4vw, 12px)', borderRadius: '50%', background: 'rgba(255,230,184,0.18)',
       transition: 'background 0.5s ease, box-shadow 0.5s ease, transform 0.35s ease',
     });
     endDots.push(d);
@@ -511,6 +511,23 @@ export function createUI({
       d.style.transform = 'scale(1.85)';
       d.style.background = '#ffffff';
       d.style.boxShadow = '0 0 22px 5px ' + hue;
+
+      const ripple = document.createElement('div');
+      Object.assign(ripple.style, {
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        width: '100%',
+        height: '100%',
+        borderRadius: '50%',
+        border: `1.5px solid ${hue}`,
+        boxShadow: `0 0 14px 2px ${hue}`,
+        pointerEvents: 'none',
+        animation: 'starRipple 0.85s cubic-bezier(0.1, 0.8, 0.3, 1) forwards',
+      });
+      d.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 900);
+
       setTimeout(() => {
         d.style.transform = 'scale(1.22)';
         d.style.background = hue;
