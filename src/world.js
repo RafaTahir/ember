@@ -799,10 +799,12 @@ export function createWorld(scene, camera, opts = {}) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.26, 0.17) * (0.7 + 0.6 * gn), smoothstep(0.66, 0.8, gn3) * uDirt);
         diffuseColor.rgb *= 1.0 - smoothstep(0.46, 0.72, cShadow) * 0.22 * uCloud;
         float dEmber = length(vWP - uLanternPos.xz);
-        if (dEmber < 7.2) {
-          float thawK = smoothstep(uWarmthAura, 0.0, dEmber);
+        float radius = max(4.5, uWarmthAura * 1.4);
+        if (dEmber < radius + 3.0) {
+          float thawK = smoothstep(radius, 0.0, dEmber);
           float caustic = sin(dEmber * 4.8 - uTime * 2.8) * 0.5 + 0.5;
-          diffuseColor.rgb += uLanternColor * thawK * (0.28 + 0.24 * caustic);
+          float hAtten = clamp(1.0 - (uLanternPos.y - 0.5) * 0.14, 0.22, 1.0);
+          diffuseColor.rgb += uLanternColor * thawK * (0.34 + 0.22 * caustic) * hAtten;
         }`);
   };
   const GSEG = 1.25;
