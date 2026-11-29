@@ -1045,9 +1045,11 @@ function frame() {
     tasselPivot.rotation.z = reducedMotion ? 0 : -tasselAngleX;
   }
 
-  const targetCamFov = (act === 'release' ? 62 : act === 'winter' ? 49 : act === 'play' ? 56 : 52) + (holding ? 2.5 : 0);
+  const spinPunch = spinState.active ? (reducedMotion ? 1.5 : 4.0) * Math.sin(Math.min(1, spinState.timer / spinState.duration) * Math.PI) : 0;
+  const shinePunch = shineState.active ? 1.6 * Math.sin(Math.min(1, shineState.timer / shineState.duration) * Math.PI) : 0;
+  const targetCamFov = (act === 'release' ? 62 : act === 'winter' ? 49 : act === 'play' ? 56 : 52) + (holding ? 2.5 : 0) + spinPunch + shinePunch;
   if (Math.abs(camera.fov - targetCamFov) > 0.05) {
-    camera.fov += (targetCamFov - camera.fov) * Math.min(1, dt * 1.6);
+    camera.fov += (targetCamFov - camera.fov) * Math.min(1, dt * (spinState.active ? 4.5 : 1.6));
     camera.updateProjectionMatrix();
   }
   const camElev = act === 'release' ? 1.8 : act === 'play' ? 1.45 : 1.2;

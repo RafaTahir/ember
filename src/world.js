@@ -2162,7 +2162,7 @@ export function createWorld(scene, camera, opts = {}) {
       butterflies.instanceMatrix.needsUpdate = true;
     }
 
-    const lanternCount = level >= 5 ? SKYLANTERNS : level >= 4 ? 9 : 0;
+    const lanternCount = (curAct === 'release' || objectiveFilled) ? SKYLANTERNS : level >= 5 ? SKYLANTERNS : level >= 4 ? 9 : 0;
     for (let i = 0; i < skyLs.length; i++) {
       const L = skyLs[i];
       const on = i < lanternCount;
