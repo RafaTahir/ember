@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, BrightnessContrastEffect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, BrightnessContrastEffect, ChromaticAberrationEffect } from 'postprocessing';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AudioEngine, actForBar, TOTAL_BARS, RELEASE_BAR } from './audio/engine.js';
 import { createWorld, groundH, GROUND_Y } from './world.js';
@@ -57,9 +57,11 @@ const bloom = new BloomEffect({ intensity: reduce ? 0.6 : 0.85, luminanceThresho
 const contrast = new BrightnessContrastEffect({ contrast: 0.08, brightness: 0.015 });
 const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.52 });
 const toneMap = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+const chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0) });
+const chromaOffset = new THREE.Vector2(0, 0);
 const composer = new EffectComposer(renderer, { multisampling: 0, frameBufferType: THREE.HalfFloatType });
 composer.addPass(new RenderPass(scene, camera));
-const postEffects = [bloom, contrast, toneMap, vignette];
+const postEffects = [bloom, contrast, toneMap, vignette, chroma];
 if (!coarse) postEffects.push(new SMAAEffect());
 composer.addPass(new EffectPass(camera, ...postEffects));
 
@@ -504,7 +506,8 @@ function triggerShine() {
   shineState.cooldown = shineState.maxCooldown;
 
   ui.setShineCooldown(shineState.maxCooldown);
-  audio.zapImpact(level);
+  const shinePan = Math.max(-0.75, Math.min(0.75, lantern.position.x / 4.5));
+  audio.zapImpact(level, 1, shinePan);
   world.bloomPulse();
   buzz([25, 45]);
 
@@ -740,7 +743,8 @@ function collect(o) {
   o.active = false;
   o.mesh.visible = false;
   const kind = o.kind;
-  audio.playNote(o.degree);
+  const pan = Math.max(-0.85, Math.min(0.85, (o.mesh.position.x - lantern.position.x) / 3.8));
+  audio.playNote(o.degree, 0, true, pan);
   const orbTint = new THREE.Color(LIGHT[kind].col);
   targetFlameColor.copy(orbTint);
   targetPaperEmissive.copy(orbTint);
@@ -757,7 +761,8 @@ function collect(o) {
     sparks.burst(lantern.position, isTwilight ? 0xa5f3fc : 0xffe29a, Math.min(18, 4 + combo * 2), 2.2, 0.8, 0.4);
   }
   if (combo === 4 || combo === 8 || combo === 12) {
-    audio.furinChime(80 + combo * 2, 2);
+    const chimePan = Math.max(-0.65, Math.min(0.65, lantern.position.x / 4.5));
+    audio.furinChime(80 + combo * 2, 2, chimePan);
     sparks.shower(lantern.position, isTwilight ? 0xa5f3fc : 0xffe29a, 22, 9, 2.2, 1.2);
   }
   const mult = 1 + Math.min(combo, 10) * 0.1;
@@ -1056,6 +1061,13 @@ function frame() {
     camera.fov += (targetCamFov - camera.fov) * Math.min(1, dt * (spinState.active ? 4.5 : 1.6));
     camera.updateProjectionMatrix();
   }
+
+  const spinChroma = spinState.active ? (reducedMotion ? 0.0008 : 0.0028) * Math.sin(Math.min(1, spinState.timer / spinState.duration) * Math.PI) : 0;
+  const shineChroma = shineState.active ? (reducedMotion ? 0.0006 : 0.0018) * Math.sin(Math.min(1, shineState.timer / shineState.duration) * Math.PI) : 0;
+  const targetChroma = Math.max(spinChroma, shineChroma);
+  chromaOffset.x += (targetChroma - chromaOffset.x) * Math.min(1, dt * 7.0);
+  chromaOffset.y += (targetChroma * 0.6 - chromaOffset.y) * Math.min(1, dt * 7.0);
+  chroma.offset.copy(chromaOffset);
   const camElev = act === 'release' ? 1.8 : act === 'play' ? 1.45 : 1.2;
   const camDist = act === 'release' ? 6.8 : 6.0;
   camera.position.x += (lantern.position.x * 0.6 - camera.position.x) * Math.min(1, dt * 2);

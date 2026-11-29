@@ -413,7 +413,7 @@ export class AudioEngine {
     breathSrc.stop(t + 0.5);
   }
 
-  furinChime(basePitch = 84, count = 2) {
+  furinChime(basePitch = 84, count = 2, pan = 0) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const t0 = ctx.currentTime + 0.01;
@@ -426,6 +426,13 @@ export class AudioEngine {
       // Inharmonic partials of a porcelain bell
       const partials = [1.0, 2.76, 5.4];
       const partialGains = [0.022, 0.011, 0.004];
+
+      const chimePanVal = Math.max(-0.85, Math.min(0.85, pan + (c - (count - 1) * 0.5) * 0.25));
+      const panner = (ctx.createStereoPanner && chimePanVal !== 0) ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.setValueAtTime(chimePanVal, strikeT);
+        panner.connect(out);
+      }
 
       for (let p = 0; p < partials.length; p++) {
         const osc = ctx.createOscillator();
@@ -442,14 +449,14 @@ export class AudioEngine {
         const decay = 0.65 / (1 + p * 0.6);
         g.gain.exponentialRampToValueAtTime(0.0001, strikeT + decay);
 
-        osc.connect(hp).connect(g).connect(out);
+        osc.connect(hp).connect(g).connect(panner || out);
         osc.start(strikeT);
         osc.stop(strikeT + decay + 0.02);
       }
     }
   }
 
-  zapImpact(degree = 0, intensity = 1) {
+  zapImpact(degree = 0, intensity = 1, pan = 0) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const t = ctx.currentTime + 0.01;
@@ -497,9 +504,16 @@ export class AudioEngine {
     fmGain.gain.linearRampToValueAtTime(0.08 * intensity, t + 0.004);
     fmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
 
+    const panVal = Math.max(-0.85, Math.min(0.85, pan));
+    const panner = (ctx.createStereoPanner && panVal !== 0) ? ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.setValueAtTime(panVal, t);
+      panner.connect(this.stems.box || this.dry);
+    }
+
     mod.connect(modGain).connect(car.frequency);
     car.connect(fmGain);
-    fmGain.connect(this.stems.box || this.dry);
+    fmGain.connect(panner || this.stems.box || this.dry);
     if (this.reverb) fmGain.connect(this.reverb);
 
     car.start(t);
@@ -677,7 +691,7 @@ export class AudioEngine {
     return g;
   }
 
-  bell(freq, t, vel, stem = 'box', dur = 1.8) {
+  bell(freq, t, vel, stem = 'box', dur = 1.8, pan = 0) {
     const ctx = this.ctx;
     const car = ctx.createOscillator();
     const mod = ctx.createOscillator();
@@ -691,7 +705,16 @@ export class AudioEngine {
     g.gain.linearRampToValueAtTime(0.15 * vel, t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     mod.connect(mg).connect(car.frequency);
-    car.connect(g).connect(this.stems[stem]);
+
+    const panVal = Math.max(-0.85, Math.min(0.85, pan));
+    if (ctx.createStereoPanner && panVal !== 0) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(panVal, t);
+      car.connect(g).connect(panner).connect(this.stems[stem]);
+    } else {
+      car.connect(g).connect(this.stems[stem]);
+    }
+
     car.start(t);
     mod.start(t);
     car.stop(t + dur + 0.05);
@@ -776,10 +799,10 @@ export class AudioEngine {
     o.stop(t + 0.25);
   }
 
-  playNote(degree, octave = 0, rec = true) {
+  playNote(degree, octave = 0, rec = true, pan = 0) {
     if (!this.ctx) return;
     const note = 72 + octave * 12 + PENTA[((degree % 5) + 5) % 5] + Math.floor(degree / 5) * 12;
-    this.pending.push({ note, rec });
+    this.pending.push({ note, rec, pan });
   }
 
   flushPending(step, t) {
@@ -789,8 +812,8 @@ export class AudioEngine {
     const batch = this.pending.splice(0, 3);
     this.pending.length = 0;
     const vel = 0.75 / Math.sqrt(batch.length);
-    for (const { note, rec } of batch) {
-      this.bell(midi(Math.min(note, 96)), t, rec ? vel : vel * 0.6, 'harp', 2.2);
+    for (const { note, rec, pan } of batch) {
+      this.bell(midi(Math.min(note, 96)), t, rec ? vel : vel * 0.6, 'harp', 2.2, pan || 0);
       if (rec && act !== 'release') this.melody.push({ step, note });
     }
   }
