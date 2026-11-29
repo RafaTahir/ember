@@ -994,7 +994,7 @@ function frame() {
     tasselPivot.rotation.z = reducedMotion ? 0 : -tasselAngleX;
   }
 
-  const targetCamFov = act === 'release' ? 62 : act === 'winter' ? 49 : act === 'play' ? 56 : 52;
+  const targetCamFov = (act === 'release' ? 62 : act === 'winter' ? 49 : act === 'play' ? 56 : 52) + (holding ? 2.5 : 0);
   if (Math.abs(camera.fov - targetCamFov) > 0.05) {
     camera.fov += (targetCamFov - camera.fov) * Math.min(1, dt * 1.6);
     camera.updateProjectionMatrix();
@@ -1003,6 +1003,8 @@ function frame() {
   const camDist = act === 'release' ? 6.8 : 6.0;
   camera.position.x += (lantern.position.x * 0.6 - camera.position.x) * Math.min(1, dt * 2);
   camera.position.y += (lantern.position.y * 0.5 + camElev - camera.position.y) * Math.min(1, dt * 2);
+  const camFloat = Math.sin(t * 1.2) * (reducedMotion ? 0 : 0.035);
+  camera.position.y += camFloat;
   camera.position.z = lantern.position.z + camDist;
   camera.lookAt(lantern.position.x * 0.5, lantern.position.y * 0.6, lantern.position.z - 6);
 
@@ -1065,10 +1067,12 @@ function frame() {
   // Micro-verb: Ancient stone shrines
   const shrinesLit = world.checkShrines(lantern.position);
   if (shrinesLit > 0) {
-    audio.playNote(2, 1, false);
-    audio.playNote(6, 2, false);
-    audio.furinChime(86, 2);
-    sparks.burst(lantern.position, 0xffd27a, 28 * shrinesLit, 3.2, 1.6);
+    audio.playNote(1, 1, false);
+    setTimeout(() => audio.playNote(3, 1, false), 75);
+    setTimeout(() => audio.playNote(5, 2, false), 150);
+    setTimeout(() => audio.playNote(8, 2, false), 225);
+    audio.furinChime(86, 3);
+    sparks.burst(lantern.position, 0xffd27a, 34 * shrinesLit, 3.4, 1.8);
     buzz([20, 35, 45]);
     addXp(30 * shrinesLit);
     ui.favFlash('ancient shrine awakened');
@@ -1149,14 +1153,17 @@ function frame() {
   trailHistory.unshift({ x: lantern.position.x, y: lantern.position.y, z: lantern.position.z });
   if (trailHistory.length > RIBBON_SEGS) trailHistory.pop();
 
-  const activeRibbon = combo > 0 ? Math.min(trailHistory.length, Math.floor(6 + combo * 4.2)) : 0;
+  const boostTrail = holding || spinState.active;
+  const minRibbon = boostTrail ? (spinState.active ? 38 : 26) : (combo > 0 ? 12 : 8);
+  const activeRibbon = Math.min(trailHistory.length, Math.max(minRibbon, Math.floor(6 + combo * 4.5)));
   for (let i = 0; i < RIBBON_SEGS; i++) {
     const idx2 = i * 2;
     if (i < activeRibbon && trailHistory[i]) {
       const p = trailHistory[i];
       const segT = i / activeRibbon;
-      const width = (0.09 + Math.min(combo, 12) * 0.038) * (1.0 - segT * 0.72) * (1.0 + 0.18 * Math.sin(t * 6.0 - i * 0.45));
-      const undulateY = Math.sin(t * 4.5 - i * 0.35) * (0.015 + combo * 0.005);
+      const effectiveCombo = Math.max(boostTrail ? (spinState.active ? 6 : 4) : 1.2, combo);
+      const width = (0.08 + Math.min(effectiveCombo, 12) * 0.036) * (1.0 - segT * 0.72) * (1.0 + 0.18 * Math.sin(t * 6.0 - i * 0.45));
+      const undulateY = Math.sin(t * 4.5 - i * 0.35) * (0.015 + effectiveCombo * 0.005);
 
       ribbonPos[idx2 * 3] = p.x - width;
       ribbonPos[idx2 * 3 + 1] = p.y + undulateY;
@@ -1166,10 +1173,10 @@ function frame() {
       ribbonPos[(idx2 + 1) * 3 + 1] = p.y - undulateY * 0.5;
       ribbonPos[(idx2 + 1) * 3 + 2] = p.z;
 
-      const fade = (1.0 - segT) * Math.min(1.0, (combo / 3.0) * 0.88);
-      const r = isTwilight ? 0.22 + (1.0 - segT) * 0.7 : 1.0;
-      const g = isTwilight ? 0.95 - segT * 0.4 : 0.7 + (1.0 - segT) * 0.25;
-      const b = isTwilight ? 0.72 + segT * 0.28 : 0.35 + segT * 0.65;
+      const fade = (1.0 - segT) * Math.min(1.0, (effectiveCombo / 3.0) * 0.92);
+      const r = currentFlameColor.r * (1.0 - segT * 0.2);
+      const g = currentFlameColor.g * (1.0 - segT * 0.35);
+      const b = currentFlameColor.b * (0.8 + segT * 0.2);
 
       ribbonCol[idx2 * 3] = r * fade;
       ribbonCol[idx2 * 3 + 1] = g * fade;
@@ -1185,24 +1192,24 @@ function frame() {
   ribbonGeo.attributes.position.needsUpdate = true;
   ribbonGeo.attributes.color.needsUpdate = true;
 
-  const activeSpiral = combo > 0;
-  const maxSpiral = Math.min(SPIRAL_STARS, Math.floor(10 + combo * 6.5));
+  const activeSpiral = combo > 0 || boostTrail;
+  const maxSpiral = Math.min(SPIRAL_STARS, Math.floor(10 + Math.max(boostTrail ? 5 : 0, combo) * 6.5));
   for (let j = 0; j < SPIRAL_STARS; j++) {
     if (activeSpiral && j < maxSpiral) {
       const seg = Math.min(trailHistory.length - 1, Math.floor(j * 0.65));
       const ref = trailHistory[seg] || lantern.position;
       const angle = t * 4.2 + j * 0.42;
-      const r = (0.22 + Math.min(combo, 12) * 0.08) * (0.45 + 0.55 * Math.sin(j * 0.2 + t * 2.0));
+      const r = (0.22 + Math.min(Math.max(boostTrail ? 4 : 0, combo), 12) * 0.08) * (0.45 + 0.55 * Math.sin(j * 0.2 + t * 2.0));
       spiralPos[j * 3] = ref.x + Math.cos(angle) * r;
       spiralPos[j * 3 + 1] = ref.y + Math.sin(angle) * r;
       spiralPos[j * 3 + 2] = ref.z + j * 0.04;
 
       const twinkle = 0.5 + 0.5 * Math.sin(t * 8.0 + j * 1.7);
-      const intensity = Math.min(1.0, combo / 4.5) * twinkle * (1.0 - j / SPIRAL_STARS);
+      const intensity = Math.min(1.0, Math.max(boostTrail ? 1.0 : 0.4, combo / 4.5)) * twinkle * (1.0 - j / SPIRAL_STARS);
 
-      spiralCol[j * 3] = (isTwilight ? 0.35 : 1.0) * intensity;
-      spiralCol[j * 3 + 1] = (isTwilight ? 0.96 : 0.88) * intensity;
-      spiralCol[j * 3 + 2] = (isTwilight ? 0.92 : 0.52) * intensity;
+      spiralCol[j * 3] = currentFlameColor.r * intensity;
+      spiralCol[j * 3 + 1] = currentFlameColor.g * intensity;
+      spiralCol[j * 3 + 2] = currentFlameColor.b * intensity;
     } else {
       spiralCol[j * 3] = spiralCol[j * 3 + 1] = spiralCol[j * 3 + 2] = 0;
     }

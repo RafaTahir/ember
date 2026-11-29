@@ -906,13 +906,20 @@ export function createWorld(scene, camera, opts = {}) {
     flame.position.y = 1.08;
     flame.scale.set(1.4, 1.4, 1);
 
-    s.add(base, post, mid, roof, finial, flame);
+    const runeRingGeo = new THREE.RingGeometry(0.72, 1.4, 28);
+    runeRingGeo.rotateX(-Math.PI / 2);
+    const runeRing = new THREE.Mesh(runeRingGeo, new THREE.MeshBasicMaterial({
+      color: isTwilight ? 0xa5f3fc : 0xffd27a, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    runeRing.position.y = 0.02;
+
+    s.add(base, post, mid, roof, finial, flame, runeRing);
     const side = (i % 2 === 0) ? -1 : 1;
     const sx = side * rand(5.5, 9.5);
     const sz = -32 - i * 44;
     s.position.set(sx, GROUND_Y + groundH(sx, sz), sz);
     shrineGroup.add(s);
-    shrines.push({ group: s, flame, lit: false, worldPos: s.position });
+    shrines.push({ group: s, flame, runeRing, lit: false, worldPos: s.position });
   }
   scene.add(shrineGroup);
 
@@ -1794,7 +1801,7 @@ export function createWorld(scene, camera, opts = {}) {
     sun.scale.set(cur.sunScale * sunBoost, cur.sunScale * sunBoost, 1);
     sun.material.color.copy(cur.sun);
 
-    const targetGodRays = (curAct === 'release') ? (level >= 4 ? 0.34 : 0.26) : 0.0;
+    const targetGodRays = (curAct === 'release') ? (level >= 4 ? 0.36 : 0.28) : (curAct === 'dawn') ? 0.18 : 0.0;
     godRaysMat.uniforms.uOpacity.value += (targetGodRays - godRaysMat.uniforms.uOpacity.value) * Math.min(1, dt * 1.5);
     godRaysMesh.position.set(sun.position.x, sun.position.y - 12, sun.position.z + 20);
     godRaysMesh.rotation.z = Math.sin(t * 0.18) * 0.03;
@@ -2102,9 +2109,27 @@ export function createWorld(scene, camera, opts = {}) {
       const fCol = fireflyGeo.attributes.color.array;
       for (let i = 0; i < FIREFLY_COUNT; i++) {
         const fi = i * 3;
-        fPos[fi] = fireflyLeader.x + Math.sin(t * (2.4 + i * 0.4) + i * 1.2) * (0.65 + i * 0.12);
-        fPos[fi + 1] = fireflyLeader.y + Math.cos(t * (1.9 + i * 0.3) + i * 0.9) * (0.45 + i * 0.1);
-        fPos[fi + 2] = fireflyLeader.z + Math.sin(t * (2.1 + i * 0.5) + i * 1.7) * (0.8 + i * 0.15);
+        let px = fireflyLeader.x + Math.sin(t * (2.4 + i * 0.4) + i * 1.2) * (0.65 + i * 0.12);
+        let py = fireflyLeader.y + Math.cos(t * (1.9 + i * 0.3) + i * 0.9) * (0.45 + i * 0.1);
+        let pz = fireflyLeader.z + Math.sin(t * (2.1 + i * 0.5) + i * 1.7) * (0.8 + i * 0.15);
+
+        if (lanternPos) {
+          const dx = px - lanternPos.x;
+          const dy = py - lanternPos.y;
+          const dz = pz - lanternPos.z;
+          const distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq < 14.0 && distSq > 0.01) {
+            const d = Math.sqrt(distSq);
+            const repel = (3.74 - d) * 0.45;
+            px += (dx / d) * repel;
+            py += (dy / d) * repel + 0.12;
+            pz += (dz / d) * repel;
+          }
+        }
+
+        fPos[fi] = px;
+        fPos[fi + 1] = py;
+        fPos[fi + 2] = pz;
 
         const flicker = 0.75 + Math.sin(t * 7.5 + i * 2.2) * 0.25;
         fCol[fi] = 0.52 * flicker;
@@ -2156,6 +2181,11 @@ export function createWorld(scene, camera, opts = {}) {
         const flk = 0.9 + Math.sin(t * 11 + i * 3) * 0.1;
         s.flame.scale.setScalar(1.5 * flk);
         s.flame.material.opacity = Math.min(1.0, s.flame.material.opacity + dt * 2.2);
+        if (s.runeRing) {
+          s.runeRing.material.opacity = Math.min(0.68, s.runeRing.material.opacity + dt * 1.6);
+          s.runeRing.rotation.z += dt * 0.35;
+          s.runeRing.scale.setScalar(1.0 + Math.sin(t * 2.2 + i) * 0.05);
+        }
       }
       if (s.group.position.z > cam.z + 14) {
         const side = Math.random() < 0.5 ? -1 : 1;
@@ -2164,6 +2194,7 @@ export function createWorld(scene, camera, opts = {}) {
         s.group.position.set(nx, GROUND_Y + groundH(nx, nz), nz);
         s.lit = false;
         s.flame.material.opacity = 0.0;
+        if (s.runeRing) s.runeRing.material.opacity = 0.0;
       }
     }
 
