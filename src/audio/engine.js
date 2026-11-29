@@ -521,6 +521,40 @@ export class AudioEngine {
     subOsc.stop(t + 0.5);
   }
 
+  birdChirp(t) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    const baseFreq = 2600 + Math.random() * 800;
+    osc.frequency.setValueAtTime(baseFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.32, t + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.96, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.032, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(g).connect(this.wet);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  }
+
+  frostChime(t) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    const f = 3400 + Math.random() * 600;
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.026, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    osc.connect(g).connect(this.wet);
+    osc.start(t);
+    osc.stop(t + 0.38);
+  }
+
   async loadVoice(url) {
     const ctx = this.ctx;
     const res = await fetch(url);
@@ -608,6 +642,14 @@ export class AudioEngine {
       this.bell(midi(deg), t, 0.5, 'box');
     }
     if (lv.heart > 0.01 && (s === 0 || s === 1)) this.heartbeat(t, s === 0 ? 1 : 0.6);
+
+    // Natural seasonal ambient accents
+    if (s === 2 && (act === 'dawn' || act === 'play') && bar % 4 === 1) {
+      this.birdChirp(t);
+    }
+    if (s === 4 && act === 'winter' && bar % 3 === 0) {
+      this.frostChime(t);
+    }
 
     const rep = this.replay.get(step);
     if (rep !== undefined) {

@@ -328,14 +328,14 @@ export function createWorld(scene, camera, opts = {}) {
     uniforms: {
       uTop: { value: cur.top.clone() },
       uHor: { value: cur.hor.clone() },
-      uTwilight: { value: isTwilight ? 1.0 : 0.0 },
+      uAurora: { value: isTwilight ? 1.0 : 0.0 },
       uTime: timeU,
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
       uniform vec3 uTop;
       uniform vec3 uHor;
-      uniform float uTwilight;
+      uniform float uAurora;
       uniform float uTime;
       varying vec3 vDir;
 
@@ -344,7 +344,7 @@ export function createWorld(scene, camera, opts = {}) {
         h = pow(h, 0.7);
         vec3 col = mix(uHor, uTop, h);
 
-        if (uTwilight > 0.01 && vDir.y > 0.04) {
+        if (uAurora > 0.01 && vDir.y > 0.04) {
           // Shimmering Aurora Borealis curtains
           float t = uTime * 0.28;
           float x = vDir.x * 2.6;
@@ -365,7 +365,7 @@ export function createWorld(scene, camera, opts = {}) {
           vec3 aurora = mix(auroraTeal, auroraMint, 0.5 + 0.5 * sin(x * 2.2 + t));
           aurora = mix(aurora, auroraViolet, curtain2 * 0.75);
 
-          float intensity = (curtain1 * 0.78 + curtain2 * 0.68) * alt * uTwilight;
+          float intensity = (curtain1 * 0.78 + curtain2 * 0.68) * alt * uAurora;
           col += aurora * intensity * 0.92;
         }
 
@@ -384,6 +384,55 @@ export function createWorld(scene, camera, opts = {}) {
   }));
   sun.renderOrder = -9;
   scene.add(sun);
+
+  // Volumetric Sunbeams / God Rays for Act V (Release / Finale)
+  const rayGeos = [];
+  const rayAngles = [-0.34, -0.22, -0.11, 0.0, 0.11, 0.22, 0.34];
+  for (let i = 0; i < rayAngles.length; i++) {
+    const rGeo = new THREE.CylinderGeometry(0.8 + i * 0.12, 13.0 + (i % 3) * 2.5, 220, 16, 1, true);
+    rGeo.translate(0, -110, 0);
+    rGeo.rotateZ(rayAngles[i] * 0.42);
+    rGeo.rotateX((i % 2 === 0 ? 0.07 : -0.05));
+    rGeo.translate(rayAngles[i] * 22, 0, (i - 3) * 6);
+    rayGeos.push(rGeo);
+  }
+  const mergedRayGeo = mergeGeometries(rayGeos, false);
+  const godRaysMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uOpacity: { value: 0.0 },
+      uTime: timeU,
+      uColor: { value: new THREE.Color(0xffe6a8) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      uniform float uTime;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+
+      void main() {
+        if (uOpacity <= 0.001) discard;
+        float yFade = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
+        float shimmer = 0.88 + 0.12 * sin(vUv.y * 16.0 - uTime * 1.6 + vUv.x * 6.28);
+        float alpha = yFade * shimmer * uOpacity;
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+  });
+  const godRaysMesh = new THREE.Mesh(mergedRayGeo, godRaysMat);
+  godRaysMesh.frustumCulled = false;
+  godRaysMesh.renderOrder = -8.5;
+  scene.add(godRaysMesh);
 
   const STARS = 1100;
   const starPos = new Float32Array(STARS * 3);
@@ -1243,11 +1292,21 @@ export function createWorld(scene, camera, opts = {}) {
     const cam = camera.position;
     skyMat.uniforms.uTop.value.copy(cur.top);
     skyMat.uniforms.uHor.value.copy(cur.hor);
+    const targetAurora = (isTwilight || curAct === 'winter') ? 1.0 : 0.0;
+    skyMat.uniforms.uAurora.value += (targetAurora - skyMat.uniforms.uAurora.value) * Math.min(1, dt * 1.4);
+
     dome.position.copy(cam);
     sun.position.set(cam.x + cur.sunX, cam.y + cur.sunY, cam.z - 160);
     const sunBoost = level >= 5 ? 1.25 : 1;
     sun.scale.set(cur.sunScale * sunBoost, cur.sunScale * sunBoost, 1);
     sun.material.color.copy(cur.sun);
+
+    const targetGodRays = (curAct === 'release') ? (level >= 4 ? 0.34 : 0.26) : 0.0;
+    godRaysMat.uniforms.uOpacity.value += (targetGodRays - godRaysMat.uniforms.uOpacity.value) * Math.min(1, dt * 1.5);
+    godRaysMesh.position.set(sun.position.x, sun.position.y - 12, sun.position.z + 20);
+    godRaysMesh.rotation.z = Math.sin(t * 0.18) * 0.03;
+    godRaysMat.uniforms.uColor.value.copy(cur.sun);
+
     stars.position.copy(cam);
     stars.material.opacity = cur.stars * (0.85 + 0.15 * Math.sin(t * 1.3));
     stars.visible = cur.stars > 0.01;
