@@ -246,6 +246,162 @@ export class AudioEngine {
     this.bell(midi(last.note), t, 0.32, 'box', 2.0);
   }
 
+  rollWhoosh(intensity = 1) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.01;
+    const dur = 0.55;
+    const peakGain = Math.min(0.35, 0.22 * intensity);
+
+    // 1. Filtered pinkish noise sweep for rushing air
+    const noiseLen = Math.floor(ctx.sampleRate * dur);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < noiseLen; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.099046;
+      b1 = 0.963 * b1 + white * 0.16;
+      b2 = 0.57 * b2 + white * 0.56926;
+      data[i] = (b0 + b1 + b2 + white * 0.5362) * 0.12;
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.setValueAtTime(1.8, t);
+    bp.frequency.setValueAtTime(260, t);
+    bp.frequency.exponentialRampToValueAtTime(1400, t + dur * 0.45);
+    bp.frequency.exponentialRampToValueAtTime(380, t + dur);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, t);
+    noiseGain.gain.linearRampToValueAtTime(peakGain, t + dur * 0.35);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    noiseSrc.connect(bp).connect(noiseGain);
+    noiseGain.connect(this.stems.wind || this.dry);
+    if (this.reverb) noiseGain.connect(this.reverb);
+    noiseSrc.start(t);
+    noiseSrc.stop(t + dur + 0.02);
+
+    // 2. Pitched sine aerodynamic vortex sweep
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(420, t + dur * 0.4);
+    osc.frequency.exponentialRampToValueAtTime(160, t + dur);
+
+    oscGain.gain.setValueAtTime(0.0001, t);
+    oscGain.gain.linearRampToValueAtTime(peakGain * 0.45, t + dur * 0.3);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.stems.pad || this.dry);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  zapImpact(degree = 0, intensity = 1) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.01;
+    const pentIndex = ((degree % 5) + 5) % 5;
+    const rootNote = 72 + PENTA[pentIndex] + Math.floor(degree / 5) * 12;
+    const baseFreq = midi(rootNote);
+
+    // 1. Transient lightning snap crack
+    const snapLen = Math.floor(ctx.sampleRate * 0.04);
+    const snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
+    const snapData = snapBuf.getChannelData(0);
+    for (let i = 0; i < snapLen; i++) {
+      snapData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (snapLen * 0.22));
+    }
+    const snapSrc = ctx.createBufferSource();
+    snapSrc.buffer = snapBuf;
+    const snapHp = ctx.createBiquadFilter();
+    snapHp.type = 'highpass';
+    snapHp.frequency.setValueAtTime(2200, t);
+    const snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.14 * intensity, t);
+    snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
+    snapSrc.connect(snapHp).connect(snapGain).connect(this.dry);
+    snapSrc.start(t);
+    snapSrc.stop(t + 0.04);
+
+    // 2. High-speed FM electric sparkle
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const modGain = ctx.createGain();
+    const fmGain = ctx.createGain();
+
+    car.type = 'triangle';
+    car.frequency.setValueAtTime(baseFreq * 2, t);
+    car.frequency.exponentialRampToValueAtTime(baseFreq * 0.75, t + 0.18);
+
+    mod.type = 'sine';
+    mod.frequency.setValueAtTime(baseFreq * 3.56, t);
+    mod.frequency.exponentialRampToValueAtTime(baseFreq * 1.2, t + 0.15);
+
+    modGain.gain.setValueAtTime(baseFreq * 4.2 * intensity, t);
+    modGain.gain.exponentialRampToValueAtTime(1, t + 0.14);
+
+    fmGain.gain.setValueAtTime(0.0001, t);
+    fmGain.gain.linearRampToValueAtTime(0.24 * intensity, t + 0.004);
+    fmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+
+    mod.connect(modGain).connect(car.frequency);
+    car.connect(fmGain);
+    fmGain.connect(this.stems.box || this.dry);
+    if (this.reverb) fmGain.connect(this.reverb);
+
+    car.start(t);
+    mod.start(t);
+    car.stop(t + 0.35);
+    mod.stop(t + 0.35);
+
+    // 3. Pentatonic crystalline shimmer sparkles
+    const sparkles = [baseFreq * 2, midi(rootNote + 12 + 7), midi(rootNote + 24)];
+    for (let idx = 0; idx < sparkles.length; idx++) {
+      const st = t + 0.025 + idx * 0.035;
+      const sOsc = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      sOsc.type = 'sine';
+      sOsc.frequency.setValueAtTime(sparkles[idx], st);
+      sGain.gain.setValueAtTime(0.0001, st);
+      sGain.gain.linearRampToValueAtTime(0.09 * intensity, st + 0.003);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, st + 0.18);
+      sOsc.connect(sGain).connect(this.stems.harp || this.dry);
+      sOsc.start(st);
+      sOsc.stop(st + 0.2);
+    }
+
+    // 4. Deep sub-bass ground resonant thud
+    const subOsc = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    const subFilter = ctx.createBiquadFilter();
+
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(125, t + 0.005);
+    subOsc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    subOsc.frequency.setValueAtTime(38, t + 0.45);
+
+    subFilter.type = 'lowpass';
+    subFilter.frequency.setValueAtTime(180, t);
+    subFilter.frequency.linearRampToValueAtTime(75, t + 0.35);
+
+    subGain.gain.setValueAtTime(0.0001, t);
+    subGain.gain.linearRampToValueAtTime(0.48 * intensity, t + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
+
+    subOsc.connect(subFilter).connect(subGain).connect(this.stems.kick || this.dry);
+    subOsc.start(t);
+    subOsc.stop(t + 0.5);
+  }
+
   async loadVoice(url) {
     const ctx = this.ctx;
     const res = await fetch(url);

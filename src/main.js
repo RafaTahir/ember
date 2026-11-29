@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, BrightnessContrastEffect } from 'postprocessing';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AudioEngine, actForBar, TOTAL_BARS, RELEASE_BAR } from './audio/engine.js';
-import { createWorld } from './world.js';
+import { createWorld, groundH, GROUND_Y } from './world.js';
 import { createSparks, buzz, dotTexture } from './fx.js';
 import { createUI } from './ui.js';
 
@@ -28,12 +29,15 @@ scene.fog = new THREE.FogExp2(0x2a1c30, 0.05);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 220);
 camera.position.set(0, 1.2, 6);
 
-const bloom = new BloomEffect({ intensity: reduce ? 0.7 : 0.95, luminanceThreshold: 0.92, luminanceSmoothing: 0.1, mipmapBlur: true, radius: 0.5 });
-const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.55 });
+const bloom = new BloomEffect({ intensity: reduce ? 0.6 : 0.85, luminanceThreshold: 0.94, luminanceSmoothing: 0.06, mipmapBlur: true, radius: 0.42 });
+const contrast = new BrightnessContrastEffect({ contrast: 0.08, brightness: 0.015 });
+const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.52 });
 const toneMap = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-const composer = new EffectComposer(renderer, { multisampling: coarse ? 0 : 4, frameBufferType: THREE.HalfFloatType });
+const composer = new EffectComposer(renderer, { multisampling: 0, frameBufferType: THREE.HalfFloatType });
 composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new EffectPass(camera, bloom, toneMap, vignette, ...(coarse ? [new SMAAEffect()] : [])));
+const postEffects = [bloom, contrast, toneMap, vignette];
+if (!coarse) postEffects.push(new SMAAEffect());
+composer.addPass(new EffectPass(camera, ...postEffects));
 
 const ambient = new THREE.HemisphereLight(0xffd9a0, 0x1a1030, 0.5);
 scene.add(ambient);
@@ -44,7 +48,16 @@ const flame = new THREE.PointLight(0xffa24a, 18, 24, 2);
 scene.add(flame);
 
 const lantern = new THREE.Group();
-const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xff9a3c, emissiveIntensity: 1.1, roughness: 0.85, side: THREE.DoubleSide });
+const paperMat = new THREE.MeshStandardMaterial({
+  color: 0xfff2d4,
+  emissive: 0xff9438,
+  emissiveIntensity: 1.15,
+  roughness: 0.46,
+  metalness: 0.04,
+  side: THREE.DoubleSide,
+});
+
+let tasselPivot;
 {
   const prof = [];
   for (let i = 0; i <= 16; i++) {
@@ -53,23 +66,47 @@ const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xf
   }
   const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), paperMat);
   lantern.add(body);
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x5a3418, roughness: 0.7 });
-  for (let i = 0; i < 12; i++) {
-    const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(prof.map((p) => new THREE.Vector3(p.x + 0.004, p.y, 0))), 16, 0.005, 4), ribMat);
-    rib.rotation.y = (i / 12) * Math.PI * 2;
-    lantern.add(rib);
+
+  const cageParts = [];
+  for (let i = 0; i < 16; i++) {
+    const curve = new THREE.CatmullRomCurve3(prof.map((p) => new THREE.Vector3(p.x + 0.003, p.y, 0)));
+    const staveGeo = new THREE.TubeGeometry(curve, 16, 0.004, 4);
+    staveGeo.rotateY((i / 16) * Math.PI * 2);
+    cageParts.push(staveGeo);
   }
-  for (const y of [-0.35, 0.35]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 32), ribMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    lantern.add(ring);
+  for (const y of [-0.35, -0.18, 0.0, 0.18, 0.35]) {
+    const u = (y / 0.7) + 0.5;
+    const rAtY = 0.16 + Math.sin(u * Math.PI) * 0.2 + (u > 0.5 ? 0 : 0.02);
+    const hoopGeo = new THREE.TorusGeometry(rAtY + 0.002, 0.0035, 6, 24);
+    hoopGeo.rotateX(Math.PI / 2);
+    hoopGeo.translate(0, y, 0);
+    cageParts.push(hoopGeo);
   }
-  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.8 }));
-  tassel.position.y = -0.5;
-  tassel.rotation.x = Math.PI;
-  lantern.add(tassel);
+  const cageGeo = mergeGeometries(cageParts);
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3d2110, roughness: 0.5, metalness: 0.08 });
+  const cage = new THREE.Mesh(cageGeo, ribMat);
+  lantern.add(cage);
+
+  tasselPivot = new THREE.Group();
+  tasselPivot.position.y = -0.36;
+  const tasselMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.026, 0.22, 8),
+    new THREE.MeshStandardMaterial({ color: 0xb81c1c, roughness: 0.6 })
+  );
+  tasselMesh.position.y = -0.11;
+  tasselMesh.rotation.x = Math.PI;
+  tasselPivot.add(tasselMesh);
+  lantern.add(tasselPivot);
 }
+
+const groundSpot = new THREE.SpotLight(0xffa24a, 3.8, 28, Math.PI / 3.4, 0.6, 1.8);
+groundSpot.position.set(0, -0.2, 0);
+const spotTarget = new THREE.Object3D();
+spotTarget.position.set(0, -10, 0);
+lantern.add(spotTarget);
+groundSpot.target = spotTarget;
+lantern.add(groundSpot);
+
 const flameCore = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }));
 flameCore.material.color.setRGB(3, 2, 0.8);
 lantern.add(flameCore);
@@ -77,6 +114,27 @@ const flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(),
 flameGlow.scale.setScalar(1.3);
 lantern.add(flameGlow);
 scene.add(lantern);
+
+const beamGeo = new THREE.CylinderGeometry(0.35, 1.2, 1, 16, 1, true);
+beamGeo.translate(0, -0.5, 0);
+const beamMat = new THREE.MeshBasicMaterial({
+  color: 0xffdf88, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+});
+const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+beamMesh.visible = false;
+scene.add(beamMesh);
+
+const ringGeo = new THREE.RingGeometry(0.5, 1.1, 32);
+ringGeo.rotateX(-Math.PI / 2);
+const ringMat = new THREE.MeshBasicMaterial({
+  color: 0xffb84d, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+});
+const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+ringMesh.visible = false;
+scene.add(ringMesh);
+
+const bloomFieldLight = new THREE.PointLight(0xffb040, 0, 24, 2);
+scene.add(bloomFieldLight);
 
 const world = createWorld(scene, camera, { coarse });
 const sparks = createSparks(scene, 700);
@@ -254,6 +312,35 @@ function replayLullaby() {
   sparks.burst(lantern.position, 0xffe6a0, 140, 5, 2.5);
 }
 
+const rollState = {
+  active: false,
+  timer: 0,
+  duration: 0.58,
+  cooldown: 0,
+  maxCooldown: 1.8,
+};
+
+let tasselAngleX = 0, tasselAngleZ = 0;
+let tasselVelX = 0, tasselVelZ = 0;
+let prevLanternX = 0, prevLanternZ = 0;
+
+function triggerRollZap() {
+  if (rollState.cooldown > 0 || !started || paused || ended) return;
+  rollState.active = true;
+  rollState.timer = 0;
+  rollState.cooldown = rollState.maxCooldown;
+
+  ui.setZapCooldown(rollState.maxCooldown);
+  audio.rollWhoosh(1.0);
+  audio.zapImpact(level);
+  buzz([25, 40, 60]);
+
+  const gx = lantern.position.x;
+  const gz = lantern.position.z;
+  const gy = GROUND_Y + groundH(gx, gz);
+  sparks.burst(new THREE.Vector3(gx, gy + 0.3, gz), 0xffd97d, 40, 4.5, 1.2, 0.4);
+}
+
 const ui = createUI({
   onToggleMute: () => {
     audio.setMuted(!audio.muted);
@@ -262,6 +349,7 @@ const ui = createUI({
   onResume: () => setPaused(false),
   onRestart: () => location.reload(),
   onReplayLullaby: () => replayLullaby(),
+  onTriggerZap: () => triggerRollZap(),
   onSetMusicVolume: (v) => {
     audio.setMusicVolume(v);
     saveSettings();
@@ -306,6 +394,9 @@ window.addEventListener('keydown', (e) => {
     perfActive = !perfActive;
     ui.showPerf(perfActive);
     return;
+  }
+  if (k === 'e' || k === 'r' || k === 'shift') {
+    triggerRollZap();
   }
   keys.add(k);
   if (e.key === ' ') {
@@ -413,7 +504,7 @@ function applyAct(act, instant = false) {
 
 audio.onBar = (bar, act) => {
   if (act === 'winter' && bar % 2 === 0) buzz([40, 120, 40]);
-  if (bar === 2) ui.hint(coarse ? 'drag to guide the light' : 'move to guide the light', 6000);
+  if (bar === 2) ui.hint(coarse ? 'drag to guide · tap ⚡ to roll & zap field' : 'move to guide · press E or Shift to roll & zap field', 6500);
   if (bar === 69) ui.hint('you can let go now', 5000);
   if (bar >= TOTAL_BARS - 1 && !finished) finished = true;
 };
@@ -591,10 +682,83 @@ function frame() {
   const flicker = 1 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.025;
   flame.position.copy(lantern.position);
   flame.intensity = 18 * flameSize * flicker;
+  groundSpot.intensity = 3.8 * flameSize * flicker;
   lantern.scale.setScalar(0.7 + flameSize * 0.3);
-  paperMat.emissiveIntensity = 1.1 * flameSize * flicker;
+  paperMat.emissiveIntensity = 1.15 * flameSize * flicker;
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker);
-  lantern.rotation.z = Math.sin(t * 0.9) * (reducedMotion ? 0.02 : 0.06);
+
+  // Ability: Rolling lantern & zapping the light up field below
+  if (rollState.cooldown > 0) rollState.cooldown = Math.max(0, rollState.cooldown - dt);
+
+  let rollRotZ = 0;
+  let rollRotX = 0;
+  if (rollState.active) {
+    rollState.timer += dt;
+    const p = Math.min(1, rollState.timer / rollState.duration);
+    const eased = 0.5 - 0.5 * Math.cos(p * Math.PI);
+
+    rollRotX = -Math.sin(p * Math.PI) * (reducedMotion ? 0.12 : 0.35);
+    const rollDir = input.tx >= 0 ? -1 : 1;
+    rollRotZ = reducedMotion ? 0 : rollDir * eased * Math.PI * 2;
+
+    const gx = lantern.position.x;
+    const gz = lantern.position.z;
+    const gy = GROUND_Y + groundH(gx, gz);
+    const beamH = Math.max(0.1, lantern.position.y - gy);
+
+    const fieldRadius = 12.0;
+    const ringScale = 0.8 + eased * (fieldRadius * 0.9);
+    ringMesh.visible = true;
+    ringMesh.position.set(gx, gy + 0.06, gz);
+    ringMesh.scale.set(ringScale, 1, ringScale);
+    ringMat.opacity = (1 - eased) * 0.85;
+
+    beamMesh.visible = true;
+    beamMesh.position.set(gx, lantern.position.y, gz);
+    beamMesh.scale.set(0.6 + Math.sin(p * Math.PI) * 0.4, beamH, 0.6 + Math.sin(p * Math.PI) * 0.4);
+    beamMat.opacity = Math.sin(p * Math.PI) * 0.75;
+
+    bloomFieldLight.position.set(gx, gy + 0.8, gz);
+    bloomFieldLight.intensity = Math.sin(p * Math.PI) * 26;
+
+    // Resonant attraction for nearby orbs in the field below
+    for (const o of orbs) {
+      if (!o.active) continue;
+      const dx = o.mesh.position.x - gx;
+      const dz = o.mesh.position.z - gz;
+      if (dx * dx + dz * dz < fieldRadius * fieldRadius) {
+        o.mesh.position.lerp(lantern.position, Math.min(1, dt * 9.0));
+      }
+    }
+
+    if (p >= 1) {
+      rollState.active = false;
+      beamMesh.visible = false;
+      ringMesh.visible = false;
+      bloomFieldLight.intensity = 0;
+    }
+  }
+
+  lantern.rotation.x = rollRotX;
+  lantern.rotation.z = Math.sin(t * 0.9) * (reducedMotion ? 0.02 : 0.06) + rollRotZ;
+
+  // Dynamic Tassel Physics
+  if (tasselPivot) {
+    const dX = lantern.position.x - prevLanternX;
+    const dZ = lantern.position.z - prevLanternZ;
+    prevLanternX = lantern.position.x;
+    prevLanternZ = lantern.position.z;
+
+    const spring = 22.0;
+    const damping = 5.0;
+    tasselVelX += (-dX * 14.0 - tasselAngleX * spring) * dt - tasselVelX * damping * dt;
+    tasselVelZ += (-dZ * 14.0 - tasselAngleZ * spring) * dt - tasselVelZ * damping * dt;
+    tasselAngleX += tasselVelX * dt;
+    tasselAngleZ += tasselVelZ * dt;
+
+    tasselPivot.rotation.x = Math.PI + (reducedMotion ? 0 : tasselAngleZ);
+    tasselPivot.rotation.z = reducedMotion ? 0 : -tasselAngleX;
+  }
 
   camera.position.x += (lantern.position.x * 0.6 - camera.position.x) * Math.min(1, dt * 2);
   camera.position.y += (lantern.position.y * 0.5 + 1.2 - camera.position.y) * Math.min(1, dt * 2);
@@ -759,5 +923,7 @@ if (debug) {
     },
     camera,
     lantern,
+    triggerRollZap,
+    get rollState() { return rollState; },
   };
 }

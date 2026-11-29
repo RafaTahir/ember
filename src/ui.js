@@ -25,6 +25,7 @@ export function createUI({
   onSetMusicVolume,
   onSetVoiceVolume,
   onToggleReducedMotion,
+  onTriggerZap,
   initialSettings = {},
 }) {
   const whisper = make('div', {
@@ -65,6 +66,24 @@ export function createUI({
   controls.append(optionsBtn, muteBtn);
 
   muteBtn.addEventListener('click', () => onToggleMute && onToggleMute());
+
+  const zapBtn = make('button', {
+    position: 'fixed', bottom: 'calc(20px + env(safe-area-inset-bottom))', right: 'calc(18px + env(safe-area-inset-right))',
+    width: '58px', height: '58px', borderRadius: '50%',
+    border: '1px solid rgba(255,210,122,0.6)',
+    background: 'radial-gradient(circle at 35% 35%, rgba(255,180,80,0.45), rgba(18,14,28,0.85))',
+    boxShadow: '0 0 16px rgba(255,160,60,0.35), inset 0 0 10px rgba(255,230,180,0.2)',
+    backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
+    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0',
+    opacity: '0', pointerEvents: 'none', transition: 'opacity 1.2s ease, transform 0.15s ease, filter 0.3s ease',
+    zIndex: '20', touchAction: 'manipulation',
+  });
+  zapBtn.setAttribute('aria-label', 'Roll & zap field');
+  zapBtn.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffe6b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="rgba(255,200,100,0.55)"/></svg>';
+  zapBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    onTriggerZap && onTriggerZap();
+  });
 
   const settingsEl = make('div', overlay({
     background: 'rgba(11,10,20,0.85)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', zIndex: '35', transition: 'opacity 0.3s ease',
@@ -306,6 +325,16 @@ export function createUI({
     showControls() {
       controls.style.opacity = '1';
       controls.style.pointerEvents = 'auto';
+      zapBtn.style.opacity = '1';
+      zapBtn.style.pointerEvents = 'auto';
+    },
+    setZapCooldown(duration) {
+      zapBtn.style.filter = 'grayscale(0.8) opacity(0.35)';
+      zapBtn.style.transform = 'scale(0.92)';
+      setTimeout(() => {
+        zapBtn.style.filter = 'none';
+        zapBtn.style.transform = 'scale(1)';
+      }, Math.max(100, duration * 1000 - 50));
     },
     setMuted(m) {
       muteBtn.textContent = m ? 'sound off' : 'sound on';
@@ -343,6 +372,8 @@ export function createUI({
       endEl.style.pointerEvents = 'auto';
       controls.style.opacity = '0';
       controls.style.pointerEvents = 'none';
+      zapBtn.style.opacity = '0';
+      zapBtn.style.pointerEvents = 'none';
     },
   };
 }

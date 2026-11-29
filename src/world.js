@@ -186,7 +186,7 @@ export function createWorld(scene, camera, opts = {}) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xffffff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false,
+    color: 0xffffff, size: 1.15, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false,
   }));
   stars.frustumCulled = false;
   stars.renderOrder = -8;
@@ -223,14 +223,14 @@ export function createWorld(scene, camera, opts = {}) {
     return { ...L, mesh: m };
   });
 
-  const groundMat = new THREE.MeshStandardMaterial({ color: cur.ground.clone(), roughness: 1, metalness: 0 });
+  const groundMat = new THREE.MeshStandardMaterial({ color: cur.ground.clone(), roughness: 0.82, metalness: 0.05 });
   groundMat.onBeforeCompile = (shader) => {
     shader.uniforms.uDirt = dirtU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vWP;\n${GLSL_H}`)
       .replace('#include <beginnormal_vertex>', `
         vec2 wp0 = position.xz + modelMatrix[3].xz;
-        float ne = 0.6;
+        float ne = 0.12;
         float hx = hh(wp0 + vec2(ne, 0.0)) - hh(wp0 - vec2(ne, 0.0));
         float hz = hh(wp0 + vec2(0.0, ne)) - hh(wp0 - vec2(0.0, ne));
         vec3 objectNormal = normalize(vec3(-hx, 2.0 * ne, -hz));
@@ -256,7 +256,7 @@ export function createWorld(scene, camera, opts = {}) {
   scene.add(ground);
 
   const pondMat = new THREE.MeshStandardMaterial({
-    color: 0x2e6587, roughness: 0.12, metalness: 0.75, transparent: true, opacity: 0.85,
+    color: 0x2e6587, roughness: 0.06, metalness: 0.88, transparent: true, opacity: 0.88,
   });
   const pond = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.2, 28), pondMat);
   pond.position.set(-11.0, GROUND_Y - 0.1, -35);
@@ -394,7 +394,7 @@ export function createWorld(scene, camera, opts = {}) {
   }
 
   const GRASS = coarse ? 3200 : 7000;
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fae4a, roughness: 1, side: THREE.FrontSide });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fae4a, roughness: 0.32, metalness: 0.14, side: THREE.FrontSide });
   patch(grassMat, {
     fade: 52,
     vertexExtra: `
