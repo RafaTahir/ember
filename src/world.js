@@ -2150,12 +2150,27 @@ export function createWorld(scene, camera, opts = {}) {
           b.cx = rand(-12, 12);
           b.cz = cam.z - rand(40, 70);
         }
-        const x = b.cx + Math.sin(t * b.sp + b.ph) * b.r;
-        const z = b.cz + Math.cos(t * b.sp * 0.8 + b.ph) * b.r;
-        const y = GROUND_Y + groundH(x, z) + 1.4 + Math.sin(t * 0.9 + b.ph * 2) * 0.6;
-        dummy.position.set(x, y, z);
+        let bx = b.cx + Math.sin(t * b.sp + b.ph) * b.r;
+        let bz = b.cz + Math.cos(t * b.sp * 0.8 + b.ph) * b.r;
+        let by = GROUND_Y + groundH(bx, bz) + 1.4 + Math.sin(t * 0.9 + b.ph * 2) * 0.6;
+        let wingSpeed = 11;
+        if (lanternPos) {
+          const dx = bx - lanternPos.x;
+          const dy = by - lanternPos.y;
+          const dz = bz - lanternPos.z;
+          const distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq < 14.0 && distSq > 0.04) {
+            const d = Math.sqrt(distSq);
+            const repel = (3.74 - d) * 0.45;
+            bx += (dx / d) * repel;
+            by += (dy / d) * repel + 0.35;
+            bz += (dz / d) * repel;
+            wingSpeed = 20;
+          }
+        }
+        dummy.position.set(bx, by, bz);
         dummy.rotation.set(0.5, Math.sin(t * 0.5 + b.ph) * 0.8, Math.sin(t * 0.7 + b.ph) * 0.4);
-        dummy.scale.set(0.25 + 0.75 * Math.abs(Math.sin(t * 11 + b.ph * 3)), 1, 1);
+        dummy.scale.set(0.25 + 0.75 * Math.abs(Math.sin(t * wingSpeed + b.ph * 3)), 1, 1);
         dummy.updateMatrix();
         butterflies.setMatrixAt(i, dummy.matrix);
       }
