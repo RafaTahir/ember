@@ -128,6 +128,7 @@ export function createUI({
 
   const settingsEl = make('div', overlay({
     background: 'rgba(11,10,20,0.85)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', zIndex: '35', transition: 'opacity 0.3s ease',
+    cursor: 'default',
   }));
   const settingsCard = document.createElement('div');
   Object.assign(settingsCard.style, {

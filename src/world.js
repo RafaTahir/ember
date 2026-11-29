@@ -386,6 +386,7 @@ export function createWorld(scene, camera, opts = {}) {
   scene.add(dome);
 
   const glowTex = glowTexture();
+  const warmGlowTex = dotTexture();
   const sun = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color: cur.sun.clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   }));
@@ -845,7 +846,7 @@ export function createWorld(scene, camera, opts = {}) {
         float dEmber = length(vWP - uLanternPos.xz);
         float radius = max(4.5, uWarmthAura * 1.4);
         if (dEmber < radius + 3.0) {
-          float thawK = smoothstep(radius, 0.0, dEmber);
+          float thawK = 1.0 - smoothstep(0.0, radius, dEmber);
           float caustic = sin(dEmber * 4.8 - uTime * 2.8) * 0.5 + 0.5;
           float hAtten = clamp(1.0 - (uLanternPos.y - 0.5) * 0.14, 0.22, 1.0);
           diffuseColor.rgb += uLanternColor * thawK * (0.34 + 0.22 * caustic) * hAtten;
@@ -1387,8 +1388,8 @@ export function createWorld(scene, camera, opts = {}) {
           if (hs > fk) discard;
         }`
       )
-      .replace('#include <color_fragment>', `
-        #include <color_fragment>
+      .replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
 
         if (vPart < 0.5) {
           diffuseColor.rgb = uStemColor * (0.8 + 0.35 * diffuseColor.rgb);
@@ -1431,7 +1432,7 @@ export function createWorld(scene, camera, opts = {}) {
         float dFlower = length(vWorldPos.xz - uLanternPos.xz);
         float bioRadius = max(4.2, uWarmthAura * 1.35);
         if (dFlower < bioRadius) {
-          float bioK = smoothstep(bioRadius, 0.0, dFlower) * (0.36 + 0.22 * sin(dFlower * 4.2 - uTime * 3.5));
+          float bioK = (1.0 - smoothstep(0.0, bioRadius, dFlower)) * (0.36 + 0.22 * sin(dFlower * 4.2 - uTime * 3.5));
           diffuseColor.rgb += uLanternColor * bioK;
         }
       `);
@@ -1522,7 +1523,6 @@ export function createWorld(scene, camera, opts = {}) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3c28, flatShading: true, roughness: 0.95 });
   const woodDark = new THREE.MeshStandardMaterial({ color: 0x3d2719, flatShading: true, roughness: 1.0 });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6e6359, flatShading: true, roughness: 0.9 });
-  const warmGlowTex = dotTexture();
 
   const swing = new THREE.Group();
   for (const sz of [-1.3, 1.3]) {
