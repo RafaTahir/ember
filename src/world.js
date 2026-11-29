@@ -735,18 +735,28 @@ export function createWorld(scene, camera, opts = {}) {
   ground.frustumCulled = false;
   scene.add(ground);
 
+  const pondLanternPos = new THREE.Vector3(0, 0, 0);
+  const pondLanternUniform = { value: pondLanternPos };
+  const pondLanternLightUniform = { value: 0.0 };
+
   const pondMat = new THREE.MeshStandardMaterial({
     color: 0x2e6587, roughness: 0.06, metalness: 0.88, transparent: true, opacity: 0.88,
   });
   pondMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeU;
-    shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
+    shader.uniforms.uLanternPos = pondLanternUniform;
+    shader.uniforms.uLanternLight = pondLanternLightUniform;
+    shader.vertexShader = 'uniform float uTime;\nuniform vec3 uLanternPos;\nuniform float uLanternLight;\nvarying vec2 vPondWorld;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vec2 p = position.xz * 1.8;
+      vec2 wp = (modelMatrix * vec4(position, 1.0)).xz;
+      vPondWorld = wp;
       float w1 = sin(p.x * 2.2 + uTime * 2.2) * 0.035;
       float w2 = cos(p.y * 2.6 - uTime * 1.8) * 0.035;
-      transformed.y += w1 + w2;`
+      float distToL = length(wp - uLanternPos.xz);
+      float rip = sin(distToL * 4.5 - uTime * 7.0) * exp(-distToL * 0.35) * 0.07 * uLanternLight;
+      transformed.y += w1 + w2 + rip;`
     ).replace(
       '#include <beginnormal_vertex>',
       `#include <beginnormal_vertex>
@@ -754,6 +764,13 @@ export function createWorld(scene, camera, opts = {}) {
       float nw1 = cos(np.x * 2.2 + uTime * 2.2) * 0.14;
       float nw2 = -sin(np.y * 2.6 - uTime * 1.8) * 0.14;
       objectNormal = normalize(vec3(objectNormal.x - nw1, objectNormal.y, objectNormal.z - nw2));`
+    );
+    shader.fragmentShader = 'uniform vec3 uLanternPos;\nuniform float uLanternLight;\nvarying vec2 vPondWorld;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float dL = length(vPondWorld - uLanternPos.xz);
+      vec3 reflectGlow = vec3(1.0, 0.78, 0.42) * exp(-dL * dL * 0.14) * 0.9 * uLanternLight;
+      diffuseColor.rgb += reflectGlow;`
     );
   };
   const pond = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.2, 28), pondMat);
@@ -903,6 +920,33 @@ export function createWorld(scene, camera, opts = {}) {
     const v = rand(0.7, 1.15);
     col.setRGB(v, v * 0.97, v * 0.92);
     rocks.setColorAt(i, col);
+  }
+
+  const MUSHROOMS = coarse ? 32 : 56;
+  const mushGeo = new THREE.SphereGeometry(0.15, 8, 6);
+  mushGeo.scale(1.2, 0.52, 1.2);
+  const mushMat = new THREE.MeshStandardMaterial({
+    roughness: 0.38, emissive: 0xffffff, emissiveIntensity: 0.82, vertexColors: true,
+  });
+  patch(mushMat, { fade: 72 });
+  const mushrooms = new THREE.InstancedMesh(mushGeo, mushMat, MUSHROOMS);
+  mushrooms.frustumCulled = false;
+  scene.add(mushrooms);
+  const mushZ = new Float32Array(MUSHROOMS);
+  const MUSH_COLS = [0x86efac, 0xffd27a, 0xa5f3fc, 0xf472b6, 0xfde047];
+
+  function placeMushroom(i, z) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = side * rand(3.5, 22);
+    mushZ[i] = z;
+    const s = rand(0.6, 1.3);
+    dummy.rotation.set(rand(-0.2, 0.2), Math.random() * 6.28, rand(-0.2, 0.2));
+    dummy.position.set(x, GROUND_Y + groundH(x, z) + 0.08, z);
+    dummy.scale.set(s, s * rand(0.8, 1.4), s);
+    dummy.updateMatrix();
+    mushrooms.setMatrixAt(i, dummy.matrix);
+    col.setHex(MUSH_COLS[i % MUSH_COLS.length]);
+    mushrooms.setColorAt(i, col);
   }
 
   const GRASS = coarse ? 3200 : 7000;
@@ -1333,6 +1377,26 @@ export function createWorld(scene, camera, opts = {}) {
   const smokePoints = new THREE.Points(smokeGeo, smokeMat);
   house.add(smokePoints);
 
+  const EMBER_COUNT = 14;
+  const chimneyEmbers = [];
+  const emberMat = new THREE.PointsMaterial({
+    color: 0xffb04a, size: 0.32, map: warmGlowTex, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const emberGeo = new THREE.BufferGeometry();
+  const emberPos = new Float32Array(EMBER_COUNT * 3);
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    chimneyEmbers.push({
+      y: Math.random() * 4.0,
+      x: (Math.random() - 0.5) * 0.3,
+      z: (Math.random() - 0.5) * 0.3,
+      speed: 0.8 + Math.random() * 0.6,
+      swirl: Math.random() * 6.28,
+    });
+  }
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const emberPoints = new THREE.Points(emberGeo, emberMat);
+  house.add(emberPoints);
+
   const candleMat = new THREE.MeshStandardMaterial({ color: 0xd9b375, roughness: 0.8 });
   const candles = [];
   const candleXs = [-0.8, 0.1, 1.1];
@@ -1352,7 +1416,7 @@ export function createWorld(scene, camera, opts = {}) {
   scene.add(house);
 
   function markDirty() {
-    for (const m of [trunks, crowns, pines, shrubs, rocks, grass, wildflowers]) {
+    for (const m of [trunks, crowns, pines, shrubs, rocks, grass, wildflowers, mushrooms]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -1365,6 +1429,7 @@ export function createWorld(scene, camera, opts = {}) {
     for (let i = 0; i < TREES; i++) placeTree(i, camZ + 10 - Math.random() * 140);
     for (let i = 0; i < SHRUBS; i++) placeShrub(i, camZ + 10 - Math.random() * 110);
     for (let i = 0; i < ROCKS; i++) placeRock(i, camZ + 10 - Math.random() * 110);
+    for (let i = 0; i < MUSHROOMS; i++) placeMushroom(i, camZ + 10 - Math.random() * 110);
     for (let i = 0; i < GRASS; i++) placeGrass(i, camZ + 6 - Math.random() * 68);
     for (let i = 0; i < WILDFLOWERS; i++) placeWildflower(i, camZ + 10 - Math.random() * 120);
     for (const b of bf) {
@@ -1591,9 +1656,12 @@ export function createWorld(scene, camera, opts = {}) {
     dirty = recycle(treeZ, TREES, 12, 105, 30, placeTree) || dirty;
     dirty = recycle(shrubZ, SHRUBS, 10, 90, 30, placeShrub) || dirty;
     dirty = recycle(rockZ, ROCKS, 10, 90, 30, placeRock) || dirty;
+    dirty = recycle(mushZ, MUSHROOMS, 10, 90, 30, placeMushroom) || dirty;
     dirty = recycle(grassZ, GRASS, 6, 58, 8, placeGrass) || dirty;
     dirty = recycle(wildflowerZ, WILDFLOWERS, 8, 90, 30, placeWildflower) || dirty;
     if (dirty) markDirty();
+
+    mushMat.emissiveIntensity = (0.75 + 0.25 * Math.sin(t * 3.2)) * (1.0 + pulse * 0.85);
 
     const showBf = level >= 3 && curAct !== 'winter';
     butterflies.visible = showBf;
@@ -1645,6 +1713,21 @@ export function createWorld(scene, camera, opts = {}) {
       smokeGeo.attributes.position.needsUpdate = true;
       smokeMat.opacity = Math.max(0.08, 0.35 * (1 - cur.wind * 0.2));
 
+      for (let i = 0; i < EMBER_COUNT; i++) {
+        const ep = chimneyEmbers[i];
+        ep.y += dt * ep.speed;
+        ep.swirl += dt * 2.8;
+        if (ep.y > 4.6) {
+          ep.y = 0;
+          ep.x = (Math.random() - 0.5) * 0.2;
+          ep.z = (Math.random() - 0.5) * 0.2;
+        }
+        emberPos[i * 3] = chimney.position.x + ep.x + Math.sin(ep.swirl) * 0.18;
+        emberPos[i * 3 + 1] = chimney.position.y + 0.7 + ep.y;
+        emberPos[i * 3 + 2] = chimney.position.z + ep.z + Math.cos(ep.swirl) * 0.18;
+      }
+      emberGeo.attributes.position.needsUpdate = true;
+
       for (let i = 0; i < candles.length; i++) {
         const c = candles[i];
         if (c.lit) {
@@ -1670,6 +1753,16 @@ export function createWorld(scene, camera, opts = {}) {
       pond.position.z = Math.floor(cam.z / 90) * 90 - 35;
       pond.position.y = GROUND_Y + groundH(pond.position.x, pond.position.z) - 0.2;
       lilyGroup.position.y = Math.sin(t * 1.8) * 0.02;
+
+      if (lanternPos) {
+        pondLanternPos.copy(lanternPos);
+        const dy = Math.max(0.1, lanternPos.y - (GROUND_Y + 0.1));
+        pondLanternLightUniform.value = Math.max(0.0, 1.0 - dy * 0.16);
+      } else {
+        pondLanternLightUniform.value = 0.0;
+      }
+    } else {
+      pondLanternLightUniform.value = 0.0;
     }
 
     // Update firefly guide cluster (Act II Play)
