@@ -321,7 +321,7 @@ export function createWorld(scene, camera, opts = {}) {
       sh.uniforms.uLanternPos = lanternPosU;
       sh.uniforms.uLanternColor = lanternColorU;
       sh.uniforms.uWarmthAura = warmthAuraU;
-      sh.vertexShader = 'uniform float uTime; uniform float uWind; uniform float uGrass; uniform vec3 uLanternPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexExtra}`);
+      sh.vertexShader = 'uniform float uTime; uniform float uWind; uniform float uGrass; uniform vec3 uLanternPos; uniform float uWarmthAura;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexExtra}`);
       sh.fragmentShader = 'uniform float uFade; uniform vec3 uLanternPos; uniform vec3 uLanternColor; uniform float uWarmthAura;\n' + sh.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
@@ -1150,8 +1150,9 @@ export function createWorld(scene, camera, opts = {}) {
       transformed.z += cos(uTime * 1.3 + instanceMatrix[3].z * 0.5) * 0.12 * position.y * position.y * uWind * 2.2;
       vec2 dGrass = instanceMatrix[3].xz - uLanternPos.xz;
       float dGDist = length(dGrass);
-      if (dGDist < 3.8) {
-        float wakeK = (1.0 - dGDist / 3.8) * position.y * 0.42;
+      float wakeRadius = max(3.8, uWarmthAura * 1.35);
+      if (dGDist < wakeRadius) {
+        float wakeK = (1.0 - dGDist / wakeRadius) * position.y * 0.48;
         vec2 wakeDir = dGrass / max(dGDist, 0.001);
         transformed.x += wakeDir.x * wakeK;
         transformed.z += wakeDir.y * wakeK;
@@ -1198,6 +1199,7 @@ export function createWorld(scene, camera, opts = {}) {
     sh.uniforms.uFade = { value: 58 };
     sh.uniforms.uLanternPos = lanternPosU;
     sh.uniforms.uLanternColor = lanternColorU;
+    sh.uniforms.uWarmthAura = warmthAuraU;
 
     sh.vertexShader = `
       attribute float aPart;
@@ -1324,6 +1326,7 @@ export function createWorld(scene, camera, opts = {}) {
       uniform float uFade;
       uniform vec3 uLanternPos;
       uniform vec3 uLanternColor;
+      uniform float uWarmthAura;
     ` + sh.fragmentShader
       .replace(
         '#include <clipping_planes_fragment>',
@@ -1377,8 +1380,9 @@ export function createWorld(scene, camera, opts = {}) {
         }
 
         float dFlower = length(vWorldPos.xz - uLanternPos.xz);
-        if (dFlower < 4.2) {
-          float bioK = smoothstep(4.2, 0.0, dFlower) * 0.42;
+        float bioRadius = max(4.2, uWarmthAura * 1.35);
+        if (dFlower < bioRadius) {
+          float bioK = smoothstep(bioRadius, 0.0, dFlower) * (0.36 + 0.22 * sin(dFlower * 4.2 - uTime * 3.5));
           diffuseColor.rgb += uLanternColor * bioK;
         }
       `);

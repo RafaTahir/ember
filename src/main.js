@@ -325,9 +325,10 @@ function lightStar(n = 1) {
     sparks.burst(lantern.position, 0xffe6a0, 40, 4, 2, 0.5);
     if (stars >= 12) {
       ui.fillBottomLights();
-      sparks.burst(lantern.position, 0xffd97d, 70, 5, 2.5, 0.6);
+      sparks.burst(lantern.position, 0xffd97d, 90, 5.5, 2.8, 0.6);
       buzz([50, 80, 50, 100]);
       audio.lullabyHarpFlourish();
+      audio.furinChime(84, 4);
     }
     while (level < 5 && stars >= LEVEL_AT[level]) {
       level++;
