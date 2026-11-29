@@ -44,11 +44,6 @@ export class AudioEngine {
     this.ducking = false;
     this.combo = 0;
     this.currentChord = PROGRESSIONS.dawn[0];
-    this.droneVoices = [];
-    this.droneGain = null;
-    this.droneFilter = null;
-    this.droneFormant = null;
-    this.droneLfo = null;
   }
 
   async start() {
@@ -112,7 +107,6 @@ export class AudioEngine {
       this.stems[name] = g;
     }
     this.startWind();
-    this.initHarmonicResonance();
 
     this.startTime = ctx.currentTime + 0.25;
     this.nextTime = this.startTime;
@@ -172,112 +166,8 @@ export class AudioEngine {
     lfo.start();
   }
 
-  initHarmonicResonance() {
-    const ctx = this.ctx;
-    this.droneGain = ctx.createGain();
-    this.droneGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-
-    // Warm resonant lowpass filter whose cutoff frequency and Q swell with combo
-    this.droneFilter = ctx.createBiquadFilter();
-    this.droneFilter.type = 'lowpass';
-    this.droneFilter.frequency.setValueAtTime(620, ctx.currentTime);
-    this.droneFilter.Q.setValueAtTime(1.8, ctx.currentTime);
-
-    // Vocal formant peaking filter for ethereal singing overtone presence
-    this.droneFormant = ctx.createBiquadFilter();
-    this.droneFormant.type = 'peaking';
-    this.droneFormant.frequency.setValueAtTime(1550, ctx.currentTime);
-    this.droneFormant.Q.setValueAtTime(2.6, ctx.currentTime);
-    this.droneFormant.gain.setValueAtTime(4.0, ctx.currentTime);
-
-    this.droneGain.connect(this.droneFilter);
-    this.droneFilter.connect(this.droneFormant);
-    this.droneFormant.connect(this.dry);
-    if (this.reverb) {
-      const droneVerb = ctx.createGain();
-      droneVerb.gain.value = 0.85;
-      this.droneFormant.connect(droneVerb).connect(this.reverb);
-    }
-
-    // Voice specs: [type, octaveOffset, semitoneOffset, detuneCents, gainVal]
-    // Fundamental root, choral 5th, octave overtones, and celestial singing overtones
-    const voiceSpecs = [
-      { type: 'sine', oct: 1, semi: 0, detune: -4, gain: 0.16 },
-      { type: 'triangle', oct: 1, semi: 0, detune: 5, gain: 0.10 },
-      { type: 'sine', oct: 1, semi: 7, detune: 2, gain: 0.14 },
-      { type: 'sine', oct: 2, semi: 0, detune: -2, gain: 0.09 },
-      { type: 'sine', oct: 2, semi: 7, detune: 4, gain: 0.08 },
-      { type: 'sine', oct: 2, semi: 4, detune: -3, gain: 0.07 },
-    ];
-
-    const chord = this.currentChord || PROGRESSIONS.dawn[0];
-    const rootMidi = chord[0];
-
-    this.droneVoices = voiceSpecs.map((spec) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = spec.type;
-      const note = rootMidi + spec.oct * 12 + spec.semi;
-      osc.frequency.setValueAtTime(midi(note), ctx.currentTime);
-      osc.detune.setValueAtTime(spec.detune, ctx.currentTime);
-      g.gain.setValueAtTime(spec.gain, ctx.currentTime);
-      osc.connect(g).connect(this.droneGain);
-      osc.start();
-      return { osc, spec, gain: g };
-    });
-
-    // Slow organic LFO modulating formant slightly for choral breathing effect
-    const lfo = ctx.createOscillator();
-    lfo.frequency.setValueAtTime(0.18, ctx.currentTime);
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.setValueAtTime(90, ctx.currentTime);
-    lfo.connect(lfoGain).connect(this.droneFormant.frequency);
-    lfo.start();
-    this.droneLfo = lfo;
-  }
-
   setCombo(combo) {
     this.combo = combo;
-    if (!this.ctx || !this.droneGain) return;
-    const now = this.ctx.currentTime;
-    const isMuted = this.muted;
-
-    if (combo < 3) {
-      // Below 3: crossfade out smoothly to near silence
-      this.droneGain.gain.setTargetAtTime(0.0001, now, 0.45);
-      this.droneFilter.frequency.setTargetAtTime(580, now, 0.5);
-    } else {
-      // combo >= 3: crossfade in ethereal overtone choir
-      // Intensity swells with combo count: combo 3 is ~0.17, combo 8+ reaches 1.0+
-      const intensity = Math.min(1.0, (combo - 2) / 6.0);
-
-      // Volume swells with combo count
-      const targetVol = isMuted ? 0.0001 : (0.13 + 0.22 * intensity) * this.musicVol;
-      this.droneGain.gain.setTargetAtTime(targetVol, now, 0.35);
-
-      // Harmonic brightness swells with combo count:
-      // Filter cutoff opens from ~680 Hz at combo 3 up to 2800 Hz at high combo
-      const cutoff = 680 + 2150 * Math.pow(intensity, 1.15);
-      this.droneFilter.frequency.setTargetAtTime(cutoff, now, 0.3);
-      this.droneFilter.Q.setTargetAtTime(1.8 + 2.5 * intensity, now, 0.3);
-
-      // Vocal formant presence brightens
-      const formantFreq = 1400 + 900 * intensity;
-      const formantBoost = 4.0 + 8.5 * intensity;
-      this.droneFormant.frequency.setTargetAtTime(formantFreq, now, 0.3);
-      this.droneFormant.gain.setTargetAtTime(formantBoost, now, 0.3);
-    }
-  }
-
-  updateResonancePitches(t = 0) {
-    if (!this.ctx || !this.droneVoices.length || !this.currentChord) return;
-    const rootMidi = this.currentChord[0];
-    const when = t > 0 ? t : this.ctx.currentTime + 0.01;
-    for (const v of this.droneVoices) {
-      const note = rootMidi + v.spec.oct * 12 + v.spec.semi;
-      const freq = midi(note);
-      v.osc.frequency.setTargetAtTime(freq, when, 0.55);
-    }
   }
 
   setStems(levels) {
@@ -369,20 +259,20 @@ export class AudioEngine {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;
     const t = ctx.currentTime + 0.01;
-    const dur = 0.55;
-    const peakGain = Math.min(0.35, 0.22 * intensity);
+    const dur = 0.42;
+    const peakGain = 0.08 * intensity;
 
-    // 1. Filtered pinkish noise sweep for rushing air
+    // Soft pinkish filtered air whoosh
     const noiseLen = Math.floor(ctx.sampleRate * dur);
     const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < noiseLen; i++) {
       const white = Math.random() * 2 - 1;
-      b0 = 0.99765 * b0 + white * 0.099046;
-      b1 = 0.963 * b1 + white * 0.16;
-      b2 = 0.57 * b2 + white * 0.56926;
-      data[i] = (b0 + b1 + b2 + white * 0.5362) * 0.12;
+      b0 = 0.997 * b0 + white * 0.09;
+      b1 = 0.96 * b1 + white * 0.15;
+      b2 = 0.57 * b2 + white * 0.55;
+      data[i] = (b0 + b1 + b2 + white * 0.5) * 0.08;
     }
 
     const noiseSrc = ctx.createBufferSource();
@@ -390,10 +280,10 @@ export class AudioEngine {
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.Q.setValueAtTime(1.8, t);
-    bp.frequency.setValueAtTime(260, t);
-    bp.frequency.exponentialRampToValueAtTime(1400, t + dur * 0.45);
-    bp.frequency.exponentialRampToValueAtTime(380, t + dur);
+    bp.Q.setValueAtTime(1.2, t);
+    bp.frequency.setValueAtTime(320, t);
+    bp.frequency.exponentialRampToValueAtTime(900, t + dur * 0.45);
+    bp.frequency.exponentialRampToValueAtTime(360, t + dur);
 
     const noiseGain = ctx.createGain();
     noiseGain.gain.setValueAtTime(0.0001, t);
@@ -405,23 +295,6 @@ export class AudioEngine {
     if (this.reverb) noiseGain.connect(this.reverb);
     noiseSrc.start(t);
     noiseSrc.stop(t + dur + 0.02);
-
-    // 2. Pitched sine aerodynamic vortex sweep
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(180, t);
-    osc.frequency.exponentialRampToValueAtTime(420, t + dur * 0.4);
-    osc.frequency.exponentialRampToValueAtTime(160, t + dur);
-
-    oscGain.gain.setValueAtTime(0.0001, t);
-    oscGain.gain.linearRampToValueAtTime(peakGain * 0.45, t + dur * 0.3);
-    oscGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-    osc.connect(oscGain);
-    oscGain.connect(this.stems.pad || this.dry);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
   }
 
   zapImpact(degree = 0, intensity = 1) {
@@ -432,8 +305,8 @@ export class AudioEngine {
     const rootNote = 72 + PENTA[pentIndex] + Math.floor(degree / 5) * 12;
     const baseFreq = midi(rootNote);
 
-    // 1. Transient lightning snap crack
-    const snapLen = Math.floor(ctx.sampleRate * 0.04);
+    // 1. Soft miniature snap
+    const snapLen = Math.floor(ctx.sampleRate * 0.03);
     const snapBuf = ctx.createBuffer(1, snapLen, ctx.sampleRate);
     const snapData = snapBuf.getChannelData(0);
     for (let i = 0; i < snapLen; i++) {
@@ -443,15 +316,15 @@ export class AudioEngine {
     snapSrc.buffer = snapBuf;
     const snapHp = ctx.createBiquadFilter();
     snapHp.type = 'highpass';
-    snapHp.frequency.setValueAtTime(2200, t);
+    snapHp.frequency.setValueAtTime(2600, t);
     const snapGain = ctx.createGain();
-    snapGain.gain.setValueAtTime(0.14 * intensity, t);
-    snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
+    snapGain.gain.setValueAtTime(0.05 * intensity, t);
+    snapGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
     snapSrc.connect(snapHp).connect(snapGain).connect(this.dry);
     snapSrc.start(t);
-    snapSrc.stop(t + 0.04);
+    snapSrc.stop(t + 0.03);
 
-    // 2. High-speed FM electric sparkle
+    // 2. High crystal chime
     const car = ctx.createOscillator();
     const mod = ctx.createOscillator();
     const modGain = ctx.createGain();
@@ -459,18 +332,18 @@ export class AudioEngine {
 
     car.type = 'triangle';
     car.frequency.setValueAtTime(baseFreq * 2, t);
-    car.frequency.exponentialRampToValueAtTime(baseFreq * 0.75, t + 0.18);
+    car.frequency.exponentialRampToValueAtTime(baseFreq * 0.9, t + 0.16);
 
     mod.type = 'sine';
     mod.frequency.setValueAtTime(baseFreq * 3.56, t);
-    mod.frequency.exponentialRampToValueAtTime(baseFreq * 1.2, t + 0.15);
+    mod.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, t + 0.12);
 
-    modGain.gain.setValueAtTime(baseFreq * 4.2 * intensity, t);
-    modGain.gain.exponentialRampToValueAtTime(1, t + 0.14);
+    modGain.gain.setValueAtTime(baseFreq * 1.5 * intensity, t);
+    modGain.gain.exponentialRampToValueAtTime(1, t + 0.12);
 
     fmGain.gain.setValueAtTime(0.0001, t);
-    fmGain.gain.linearRampToValueAtTime(0.24 * intensity, t + 0.004);
-    fmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    fmGain.gain.linearRampToValueAtTime(0.08 * intensity, t + 0.004);
+    fmGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
 
     mod.connect(modGain).connect(car.frequency);
     car.connect(fmGain);
@@ -479,8 +352,8 @@ export class AudioEngine {
 
     car.start(t);
     mod.start(t);
-    car.stop(t + 0.35);
-    mod.stop(t + 0.35);
+    car.stop(t + 0.26);
+    mod.stop(t + 0.26);
 
     // 3. Pentatonic crystalline shimmer sparkles
     const sparkles = [baseFreq * 2, midi(rootNote + 12 + 7), midi(rootNote + 24)];
@@ -491,34 +364,12 @@ export class AudioEngine {
       sOsc.type = 'sine';
       sOsc.frequency.setValueAtTime(sparkles[idx], st);
       sGain.gain.setValueAtTime(0.0001, st);
-      sGain.gain.linearRampToValueAtTime(0.09 * intensity, st + 0.003);
-      sGain.gain.exponentialRampToValueAtTime(0.0001, st + 0.18);
+      sGain.gain.linearRampToValueAtTime(0.06 * intensity, st + 0.003);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, st + 0.15);
       sOsc.connect(sGain).connect(this.stems.harp || this.dry);
       sOsc.start(st);
-      sOsc.stop(st + 0.2);
+      sOsc.stop(st + 0.18);
     }
-
-    // 4. Deep sub-bass ground resonant thud
-    const subOsc = ctx.createOscillator();
-    const subGain = ctx.createGain();
-    const subFilter = ctx.createBiquadFilter();
-
-    subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(125, t + 0.005);
-    subOsc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    subOsc.frequency.setValueAtTime(38, t + 0.45);
-
-    subFilter.type = 'lowpass';
-    subFilter.frequency.setValueAtTime(180, t);
-    subFilter.frequency.linearRampToValueAtTime(75, t + 0.35);
-
-    subGain.gain.setValueAtTime(0.0001, t);
-    subGain.gain.linearRampToValueAtTime(0.48 * intensity, t + 0.012);
-    subGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
-
-    subOsc.connect(subFilter).connect(subGain).connect(this.stems.kick || this.dry);
-    subOsc.start(t);
-    subOsc.stop(t + 0.5);
   }
 
   birdChirp(t) {
@@ -615,7 +466,6 @@ export class AudioEngine {
 
     if (this.currentChord !== chord) {
       this.currentChord = chord;
-      this.updateResonancePitches(t);
     }
 
     if (s === 0 && bar !== this.lastBar) {
