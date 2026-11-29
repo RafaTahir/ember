@@ -366,8 +366,11 @@ let paused = false;
 let started = false;
 let perfActive = window.location.search.includes('perf');
 
+let replayStarIdx = 0;
+
 function replayLullaby() {
   if (!audio.ctx) return;
+  replayStarIdx = 0;
   audio.buildReplay();
   audio.setStems({ box: 0.5, pad: 0.5, harp: 0.6, strings: 0.7, choir: 0.75, bass: 0.4, wind: 0.05 });
   ui.say('listening to the notes you gathered...', 4000);
@@ -576,6 +579,7 @@ audio.onReplay = () => {
   sparks.burst(lantern.position, 0xfff0c0, 18, 3, 1.6, 0.6);
   buzz(12);
   lightStar(1);
+  ui.pulseReplayStar(replayStarIdx++);
 };
 
 function spawnOrb(spread) {

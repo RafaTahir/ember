@@ -179,12 +179,27 @@ export function createUI({
   endLine.textContent = 'the light was never only yours. pass it on.';
   const endCount = document.createElement('div');
   Object.assign(endCount.style, {
-    marginTop: '1.6em', fontFamily: SANS, fontSize: '0.78rem', letterSpacing: '0.22em', textTransform: 'uppercase', opacity: '0.85',
+    marginTop: '1.4em', fontFamily: SANS, fontSize: '0.78rem', letterSpacing: '0.22em', textTransform: 'uppercase', opacity: '0.85',
     lineHeight: '1.8', padding: '0 4vw', textShadow: '0 2px 12px rgba(0,0,0,0.95)',
   });
 
+  const endStarRow = document.createElement('div');
+  Object.assign(endStarRow.style, {
+    display: 'flex', gap: 'clamp(6px, 1.2vw, 10px)', justifyContent: 'center', marginTop: '1.2em', marginBottom: '0.2em'
+  });
+  const endDots = [];
+  for (let i = 0; i < 12; i++) {
+    const d = document.createElement('div');
+    Object.assign(d.style, {
+      width: 'clamp(8px, 1.4vw, 12px)', height: 'clamp(8px, 1.4vw, 12px)', borderRadius: '50%', background: 'rgba(255,230,184,0.18)',
+      transition: 'background 0.5s ease, box-shadow 0.5s ease, transform 0.35s ease',
+    });
+    endDots.push(d);
+    endStarRow.appendChild(d);
+  }
+
   const endActions = document.createElement('div');
-  Object.assign(endActions.style, { display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '2.2em' });
+  Object.assign(endActions.style, { display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '1.8em' });
 
   const replaySongBtn = document.createElement('button');
   replaySongBtn.textContent = 'listen to her lullaby';
@@ -194,6 +209,22 @@ export function createUI({
   });
   replaySongBtn.addEventListener('click', () => onReplayLullaby && onReplayLullaby());
 
+  let shareText = '';
+  const shareBtn = document.createElement('button');
+  shareBtn.textContent = 'share lullaby';
+  Object.assign(shareBtn.style, {
+    background: 'transparent', color: CREAM, border: '1px solid rgba(255,230,184,0.4)', borderRadius: '999px',
+    padding: '12px 24px', fontFamily: SANS, fontSize: '0.76rem', letterSpacing: '0.2em', textTransform: 'uppercase', cursor: 'pointer', touchAction: 'manipulation',
+  });
+  shareBtn.addEventListener('click', () => {
+    if (navigator.clipboard && shareText) {
+      navigator.clipboard.writeText(shareText).then(() => {
+        shareBtn.textContent = 'copied to clipboard!';
+        setTimeout(() => { shareBtn.textContent = 'share lullaby'; }, 2200);
+      }).catch(() => {});
+    }
+  });
+
   const restartBtn = document.createElement('button');
   restartBtn.textContent = 'carry it again';
   Object.assign(restartBtn.style, {
@@ -202,8 +233,8 @@ export function createUI({
   });
   restartBtn.addEventListener('click', () => onRestart && onRestart());
 
-  endActions.append(replaySongBtn, restartBtn);
-  endEl.append(endTitle, endLine, endCount, endActions);
+  endActions.append(replaySongBtn, shareBtn, restartBtn);
+  endEl.append(endTitle, endLine, endCount, endStarRow, endActions);
 
   const starRow = make('div', {
     position: 'fixed', top: 'calc(18px + env(safe-area-inset-top))', left: '0', right: '0', display: 'flex', flexDirection: 'column', alignItems: 'center',
@@ -370,6 +401,21 @@ export function createUI({
         restartBtn.textContent = 'embark on twilight voyage';
       }
       endCount.innerHTML = text;
+
+      for (let i = 0; i < 12; i++) {
+        if (i < stars) {
+          endDots[i].style.background = isTwilight ? '#a5f3fc' : '#ffe29a';
+          endDots[i].style.boxShadow = isTwilight ? '0 0 10px #a5f3fc' : '0 0 10px #ffc864';
+        } else {
+          endDots[i].style.background = 'rgba(255,230,184,0.14)';
+          endDots[i].style.boxShadow = 'none';
+        }
+      }
+
+      shareText = `✦ Ember Home ✦\n` +
+        (count === 1 ? 'Carried 1 light home' : `Carried ${count} lights home`) +
+        ` · ${stars}/12 lullaby notes gathered.\nThe world became: ${name}.\nhttps://ember-eosin.vercel.app`;
+
       legend.style.opacity = '0';
       starRow.style.opacity = '0';
       starRow.style.display = 'none';
@@ -380,6 +426,19 @@ export function createUI({
       controls.style.pointerEvents = 'none';
       zapBtn.style.opacity = '0';
       zapBtn.style.pointerEvents = 'none';
+    },
+    pulseReplayStar(idx) {
+      const i = idx % 12;
+      const d = endDots[i];
+      if (!d) return;
+      d.style.transform = 'scale(1.75)';
+      d.style.background = '#ffffff';
+      d.style.boxShadow = '0 0 16px #ffffff';
+      setTimeout(() => {
+        d.style.transform = 'scale(1)';
+        d.style.background = '#ffe29a';
+        d.style.boxShadow = '0 0 10px #ffc864';
+      }, 450);
     },
   };
 }
