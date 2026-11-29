@@ -378,6 +378,15 @@ let paused = false;
 let started = false;
 let perfActive = window.location.search.includes('perf');
 
+const priorBest = getBest();
+if (priorBest && priorBest.stars > 0) {
+  const bestEl = document.getElementById('bestRecord');
+  if (bestEl) {
+    bestEl.style.display = 'block';
+    bestEl.textContent = `past journey · ${priorBest.stars} notes gathered · ${priorBest.count} lights`;
+  }
+}
+
 let replayStarIdx = 0;
 
 function replayLullaby() {
@@ -1078,6 +1087,9 @@ function frame() {
       resize();
     }
   }
+
+  const targetBloom = (reduce ? 0.6 : 0.85) + (level - 1) * 0.08;
+  bloom.intensity += (targetBloom - bloom.intensity) * Math.min(1, dt * 1.5);
 
   composer.render(dt);
 }
