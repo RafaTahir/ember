@@ -1953,6 +1953,8 @@ export function createWorld(scene, camera, opts = {}) {
       pondLanternLightUniform.value = 0.0;
     }
 
+    if (pondRippleCooldown > 0) pondRippleCooldown -= dt;
+
     // Update firefly guide cluster (Act II Play)
     const isPlay = curAct === 'play';
     const targetFireflyOp = isPlay ? 0.95 : 0.0;
@@ -2144,6 +2146,21 @@ export function createWorld(scene, camera, opts = {}) {
     return newlyLit;
   }
 
+  let pondRippleCooldown = 0;
+  function checkPond(pos) {
+    if (!pond.visible || !pos) return false;
+    const dx = pos.x - pond.position.x;
+    const dz = pos.z - pond.position.z;
+    const inside = (dx * dx) / (10.5 * 10.5) + (dz * dz) / (16.5 * 16.5) < 1.0;
+    if (inside && pos.y < pond.position.y + 2.2) {
+      if (pondRippleCooldown <= 0) {
+        pondRippleCooldown = 1.4;
+        return true;
+      }
+    }
+    return false;
+  }
+
   function checkUpdraft(pos) {
     for (const u of updrafts) {
       if (u.cooldown > 0) continue;
@@ -2160,7 +2177,7 @@ export function createWorld(scene, camera, opts = {}) {
 
   return {
     update, setAct, placeSwing, setLateral, setLevel, bloomPulse,
-    checkCandles, checkSwing, checkFireflies, checkShrines, checkUpdraft,
-    fireflyLeader, swing, house, shrines,
+    checkCandles, checkSwing, checkFireflies, checkShrines, checkUpdraft, checkPond,
+    fireflyLeader, swing, house, shrines, pond,
   };
 }

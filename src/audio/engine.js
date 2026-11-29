@@ -255,6 +255,16 @@ export class AudioEngine {
     this.bell(midi(last.note), t, 0.32, 'box', 2.0);
   }
 
+  lullabyHarpFlourish() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.04;
+    for (let i = 0; i < 12; i++) {
+      const degree = i;
+      const n = 60 + PENTA[((degree % 5) + 5) % 5] + Math.floor(degree / 5) * 12;
+      this.pluck(midi(n), t + i * 0.10, 0.28);
+    }
+  }
+
   rollWhoosh(intensity = 1) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;

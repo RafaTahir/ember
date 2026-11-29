@@ -327,6 +327,7 @@ function lightStar(n = 1) {
       ui.fillBottomLights();
       sparks.burst(lantern.position, 0xffd97d, 70, 5, 2.5, 0.6);
       buzz([50, 80, 50, 100]);
+      audio.lullabyHarpFlourish();
     }
     while (level < 5 && stars >= LEVEL_AT[level]) {
       level++;
@@ -1067,6 +1068,15 @@ function frame() {
     ui.favFlash('riding wind draft');
   }
 
+  // Micro-verb: Reflective water skim
+  if (world.checkPond(lantern.position)) {
+    audio.playNote(3, 1, false);
+    sparks.burst(new THREE.Vector3(lantern.position.x, world.pond.position.y + 0.15, lantern.position.z), 0x9be8ff, 18, 2.2, 0.8, 0.3);
+    buzz(14);
+    addXp(15);
+    ui.favFlash('water reflects her light');
+  }
+
   if (started && !finished) {
     if (lantern.position.z < nextOrbAt) {
       spawnOrb(spread);
@@ -1094,6 +1104,16 @@ function frame() {
     tmpV.y += (Math.random() - 0.5) * 1.5;
     sparks.burst(tmpV, 0xffe0a0, handsOff ? 2 : 1, 1.8, 2.0, 0.5);
   }
+
+  // Lantern chimney ember smoke wisps
+  if (Math.random() < 0.28) {
+    tmpV.copy(lantern.position);
+    tmpV.y += 0.38;
+    tmpV.x += (Math.random() - 0.5) * 0.06;
+    tmpV.z += (Math.random() - 0.5) * 0.06;
+    sparks.burst(tmpV, isTwilight ? 0xa5f3fc : 0xffe29a, 1, 0.7, 1.2, 0.7);
+  }
+
   sparks.update(dt);
 
   // Dynamic Trailing Ribbon & Starfield Spiral projected by the lantern's flame
