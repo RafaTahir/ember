@@ -107,6 +107,25 @@ export function createUI({
     onTriggerSpin && onTriggerSpin();
   });
 
+  const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (!coarse) {
+    const shineKeyHint = document.createElement('span');
+    Object.assign(shineKeyHint.style, {
+      position: 'absolute', bottom: '-19px', fontFamily: SANS, fontSize: '0.52rem', letterSpacing: '0.1em',
+      color: 'rgba(255,230,184,0.72)', textTransform: 'uppercase', whiteSpace: 'nowrap', pointerEvents: 'none',
+    });
+    shineKeyHint.textContent = 'L-Click · F';
+    shineBtn.appendChild(shineKeyHint);
+
+    const spinKeyHint = document.createElement('span');
+    Object.assign(spinKeyHint.style, {
+      position: 'absolute', bottom: '-19px', fontFamily: SANS, fontSize: '0.52rem', letterSpacing: '0.1em',
+      color: 'rgba(255,230,184,0.72)', textTransform: 'uppercase', whiteSpace: 'nowrap', pointerEvents: 'none',
+    });
+    spinKeyHint.textContent = 'R-Click · E';
+    spinBtn.appendChild(spinKeyHint);
+  }
+
   const settingsEl = make('div', overlay({
     background: 'rgba(11,10,20,0.85)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', zIndex: '35', transition: 'opacity 0.3s ease',
   }));
