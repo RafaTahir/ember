@@ -23,6 +23,10 @@
     #title.hidden { opacity: 0; pointer-events: none; }
     @keyframes pulse { 0%,100% { opacity: 0.35; } 50% { opacity: 0.9; } }
     @media (prefers-reduced-motion: reduce) { #title p { animation: none; } }
+    @media (max-width: 640px) {
+      #starRow { top: calc(56px + env(safe-area-inset-top)) !important; }
+      #legend { top: calc(56px + env(safe-area-inset-top)) !important; font-size: 0.52rem !important; }
+    }
   </style>
 </head>
 <body>
@@ -31,7 +35,7 @@
     <h1>Ember Home</h1>
     <div class="purpose">Tonight is her last evening. Carry her flame through the seasons<br />and gather the twelve notes of her lullaby.</div>
     <p>tap to begin</p>
-    <small>best with headphones &middot; sound on &middot; about five minutes</small>
+    <small>best with headphones &middot; sound on &middot; about five minutes<br/><span style="opacity:0.6;font-size:0.75rem;letter-spacing:0.16em">a five-minute poem for the xsolla game jam</span></small>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

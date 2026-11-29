@@ -39,6 +39,9 @@ export class AudioEngine {
     this.lastBar = -1;
     this.muted = false;
     this.MASTER = 0.72;
+    this.musicVol = 1.0;
+    this.voiceVol = 1.0;
+    this.ducking = false;
   }
 
   async start() {
@@ -173,16 +176,74 @@ export class AudioEngine {
     }
   }
 
+  applyMasterGain() {
+    if (!this.ctx) return;
+    const duckMult = this.ducking ? 0.62 : 1.0;
+    const target = this.muted ? 0.0001 : this.MASTER * this.musicVol * duckMult;
+    this.master.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+  }
+
+  setMusicVolume(v) {
+    this.musicVol = Math.max(0, Math.min(1, v));
+    this.applyMasterGain();
+  }
+
+  setVoiceVolume(v) {
+    this.voiceVol = Math.max(0, Math.min(1, v));
+    if (!this.ctx) return;
+    this.voiceBus.gain.setTargetAtTime(this.muted ? 0.0001 : this.voiceVol, this.ctx.currentTime, 0.05);
+  }
+
   setMuted(m) {
     this.muted = m;
-    if (!this.ctx) return;
-    this.master.gain.setTargetAtTime(m ? 0.0001 : this.MASTER, this.ctx.currentTime, 0.1);
-    this.voiceBus.gain.setTargetAtTime(m ? 0.0001 : 1, this.ctx.currentTime, 0.1);
+    this.applyMasterGain();
+    if (this.ctx) {
+      this.voiceBus.gain.setTargetAtTime(m ? 0.0001 : this.voiceVol, this.ctx.currentTime, 0.1);
+    }
   }
 
   duck(on) {
+    this.ducking = on;
+    this.applyMasterGain();
+  }
+
+  flourish(degree = 0) {
     if (!this.ctx || this.muted) return;
-    this.master.gain.setTargetAtTime(on ? this.MASTER * 0.62 : this.MASTER, this.ctx.currentTime, on ? 0.25 : 0.6);
+    const t = this.ctx.currentTime + 0.02;
+    for (let i = 0; i < 3; i++) {
+      const d = degree + i;
+      const n = 72 + PENTA[((d % 5) + 5) % 5] + Math.floor(d / 5) * 12;
+      this.pluck(midi(n + 12), t + i * 0.08, 0.35);
+    }
+  }
+
+  warmSwell(degree = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.02;
+    const base = 48 + PENTA[((degree % 5) + 5) % 5];
+    const chord = [base, base + 4, base + 7];
+    const dur = 2.4;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 650;
+    f.connect(this.stems.pad || this.dry);
+    for (const n of chord) {
+      this.tone('sawtooth', midi(n), t, dur, 0.025, f, 0.45);
+    }
+  }
+
+  deepChime(degree = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + 0.02;
+    const n = 48 + PENTA[((degree % 5) + 5) % 5];
+    this.bell(midi(n), t, 0.4, 'choir', 3.2);
+  }
+
+  echoNote() {
+    if (!this.ctx || this.muted || !this.melody.length) return;
+    const last = this.melody[this.melody.length - 1];
+    const t = this.ctx.currentTime + 0.02;
+    this.bell(midi(last.note), t, 0.32, 'box', 2.0);
   }
 
   async loadVoice(url) {

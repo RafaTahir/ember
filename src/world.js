@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { dotTexture } from './fx.js';
 
 export const GROUND_Y = -9;
 
@@ -254,6 +255,15 @@ export function createWorld(scene, camera, opts = {}) {
   ground.frustumCulled = false;
   scene.add(ground);
 
+  const pondMat = new THREE.MeshStandardMaterial({
+    color: 0x2e6587, roughness: 0.12, metalness: 0.75, transparent: true, opacity: 0.85,
+  });
+  const pond = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.2, 28), pondMat);
+  pond.position.set(-11.0, GROUND_Y - 0.1, -35);
+  pond.scale.set(1.4, 1, 2.2);
+  pond.visible = false;
+  scene.add(pond);
+
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
 
@@ -468,48 +478,120 @@ export function createWorld(scene, camera, opts = {}) {
     skyLs.push({ s, ox: rand(-45, 45), oy: rand(-4, 18), oz: -rand(35, 120), vy: rand(0.5, 1.2), ph: Math.random() * 6 });
   }
 
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a32, flatShading: true, roughness: 1 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3c28, flatShading: true, roughness: 0.95 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x3d2719, flatShading: true, roughness: 1.0 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6e6359, flatShading: true, roughness: 0.9 });
+  const warmGlowTex = dotTexture();
+
   const swing = new THREE.Group();
-  for (const sz of [-1.2, 1.2]) {
+  for (const sz of [-1.3, 1.3]) {
     for (const sx of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.4, 0.14), wood);
-      leg.position.set(sx * 0.45, 1.6, sz);
-      leg.rotation.z = -sx * 0.14;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 6), wood);
+      leg.position.set(sx * 0.5, 1.7, sz);
+      leg.rotation.z = -sx * 0.15;
       swing.add(leg);
     }
   }
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 2.8), wood);
-  bar.position.y = 3.25;
-  swing.add(bar);
+  const topBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 6), wood);
+  topBeam.rotation.x = Math.PI / 2;
+  topBeam.position.y = 3.35;
+  swing.add(topBeam);
+
   const pivot = new THREE.Group();
-  pivot.position.y = 3.2;
-  for (const sz of [-0.35, 0.35]) {
-    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5), wood);
-    rope.position.set(0, -1.1, sz);
+  pivot.position.y = 3.3;
+  for (const sz of [-0.4, 0.4]) {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.3, 5), woodDark);
+    rope.position.set(0, -1.15, sz);
     pivot.add(rope);
   }
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.06, 0.9), wood);
-  seat.position.y = -2.25;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 1.0), wood);
+  seat.position.y = -2.3;
   pivot.add(seat);
   swing.add(pivot);
   swing.scale.setScalar(1.3);
   swing.visible = false;
   scene.add(swing);
 
+  let swingNudge = 0;
+
+  // Rich Rustic Cottage
   const house = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(4, 2.6, 3.4), new THREE.MeshStandardMaterial({ color: 0x6a4b3a, flatShading: true, roughness: 1 }));
-  body.position.y = 1.3;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 1.8, 4), new THREE.MeshStandardMaterial({ color: 0x3b2a2f, flatShading: true, roughness: 1 }));
-  roof.position.y = 3.5;
+  const housePlanks = new THREE.MeshStandardMaterial({ color: 0x5a3e2e, flatShading: true, roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.7, 3.6), housePlanks);
+  body.position.y = 1.35;
+
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x382628, flatShading: true, roughness: 0.95 });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.9, 4), roofMat);
+  roof.position.y = 3.65;
   roof.rotation.y = Math.PI / 4;
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.2, 0.5), body.material);
-  chimney.position.set(1.1, 3.9, -0.5);
-  const windowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.4, 1.5, 0.6) });
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), windowMat);
-  win.position.set(-0.7, 1.5, 1.71);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.5), new THREE.MeshStandardMaterial({ color: 0x2b1d1a, roughness: 1 }));
-  door.position.set(0.9, 0.75, 1.71);
-  house.add(body, roof, chimney, win, door);
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.4, 0.65), stoneMat);
+  chimney.position.set(1.2, 4.1, -0.6);
+
+  const winMat = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(2.5, 1.6, 0.7) });
+  const win1 = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), winMat);
+  win1.position.set(-1.0, 1.5, 1.81);
+  const win2 = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), winMat);
+  win2.position.set(0.2, 1.5, 1.81);
+  const winGable = new THREE.Mesh(new THREE.CircleGeometry(0.35, 8), winMat);
+  winGable.position.set(-0.4, 3.2, 1.81);
+
+  const windowGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: warmGlowTex, color: 0xffa045, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  windowGlow.position.set(-0.6, 1.5, 2.1);
+  windowGlow.scale.set(3.2, 3.2, 1);
+
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.6), woodDark);
+  door.position.set(1.25, 0.8, 1.81);
+
+  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.4), wood);
+  porchDeck.position.set(0.2, 0.09, 2.4);
+  const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood);
+  post1.position.set(-1.2, 1.1, 3.0);
+  const post2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood);
+  post2.position.set(1.6, 1.1, 3.0);
+  const porchAwning = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 1.6), roofMat);
+  porchAwning.position.set(0.2, 2.2, 2.5);
+  porchAwning.rotation.x = 0.15;
+
+  house.add(body, roof, chimney, win1, win2, winGable, windowGlow, door, porchDeck, post1, post2, porchAwning);
+
+  const SMOKE_COUNT = 7;
+  const smokePuffs = [];
+  const smokeMat = new THREE.PointsMaterial({
+    color: 0xded8d0, size: 0.8, map: warmGlowTex, transparent: true, opacity: 0.35, depthWrite: false,
+  });
+  const smokeGeo = new THREE.BufferGeometry();
+  const smokePos = new Float32Array(SMOKE_COUNT * 3);
+  for (let i = 0; i < SMOKE_COUNT; i++) {
+    smokePuffs.push({
+      y: Math.random() * 3.5,
+      x: (Math.random() - 0.5) * 0.4,
+      z: (Math.random() - 0.5) * 0.4,
+      speed: 0.5 + Math.random() * 0.4,
+      drift: 0.2 + Math.random() * 0.3,
+    });
+  }
+  smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePos, 3));
+  const smokePoints = new THREE.Points(smokeGeo, smokeMat);
+  house.add(smokePoints);
+
+  const candleMat = new THREE.MeshStandardMaterial({ color: 0xd9b375, roughness: 0.8 });
+  const candles = [];
+  const candleXs = [-0.8, 0.1, 1.1];
+  for (let i = 0; i < 3; i++) {
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.22, 6), candleMat);
+    stand.position.set(candleXs[i], 0.3, 3.0);
+    const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: warmGlowTex, color: 0xffd27a, transparent: true, opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    flame.position.set(candleXs[i], 0.48, 3.0);
+    flame.scale.setScalar(0.4);
+    house.add(stand, flame);
+    candles.push({ stand, flame, lit: false, worldPos: new THREE.Vector3() });
+  }
+
   house.position.set(6.5, GROUND_Y + groundH(6.5, -14), -14);
   scene.add(house);
 
@@ -536,6 +618,9 @@ export function createWorld(scene, camera, opts = {}) {
 
   function setAct(act, instant = false) {
     curAct = act;
+    pond.visible = (act === 'play' || act === 'autumn');
+    if (act === 'play') pondMat.color.setHex(0x2e6587);
+    if (act === 'autumn') pondMat.color.setHex(0x42382e);
     tgt = PALETTE[act];
     tgtColors = {
       top: toLinear(tgt.top), hor: toLinear(tgt.hor), ground: toLinear(tgt.ground),
@@ -669,12 +754,68 @@ export function createWorld(scene, camera, opts = {}) {
       L.s.material.opacity += (want - L.s.material.opacity) * Math.min(1, dt * 0.8);
     }
 
+    if (house.visible) {
+      for (let i = 0; i < SMOKE_COUNT; i++) {
+        const p = smokePuffs[i];
+        p.y += dt * p.speed;
+        p.x += dt * (Math.sin(t * 0.8 + i) * 0.15 + 0.05);
+        if (p.y > 4.2) {
+          p.y = 0;
+          p.x = (Math.random() - 0.5) * 0.3;
+        }
+        smokePos[i * 3] = chimney.position.x + p.x;
+        smokePos[i * 3 + 1] = chimney.position.y + 0.7 + p.y;
+        smokePos[i * 3 + 2] = chimney.position.z + p.z;
+      }
+      smokeGeo.attributes.position.needsUpdate = true;
+      smokeMat.opacity = Math.max(0.08, 0.35 * (1 - cur.wind * 0.2));
+
+      for (let i = 0; i < candles.length; i++) {
+        const c = candles[i];
+        if (c.lit) {
+          const f = 0.9 + Math.sin(t * 12 + i * 2) * 0.1;
+          c.flame.scale.setScalar(0.7 * f);
+          c.flame.material.opacity = 0.95;
+        }
+        c.stand.getWorldPosition(c.worldPos);
+      }
+      if (house.position.z > cam.z + 10) house.visible = false;
+    }
+
     if (swing.visible) {
-      pivot.rotation.z = Math.sin(t * 0.9) * (reduce ? 0.12 : 0.35);
+      pivot.rotation.z = Math.sin(t * (1.1 + swingNudge * 0.8)) * (reduce ? 0.12 : (0.28 + swingNudge * 0.5));
+      swingNudge = Math.max(0, swingNudge - dt * 0.4);
       if (swing.position.z > cam.z + 10) swing.visible = false;
     }
-    if (house.visible && house.position.z > cam.z + 10) house.visible = false;
+
+    if (pond.visible) {
+      pond.position.z = Math.floor(cam.z / 90) * 90 - 35;
+      pond.position.y = GROUND_Y + groundH(pond.position.x, pond.position.z) - 0.2;
+    }
   }
 
-  return { update, setAct, placeSwing, setLateral, setLevel, bloomPulse };
+  function checkCandles(pos) {
+    let newlyLit = 0;
+    if (!house.visible) return newlyLit;
+    for (const c of candles) {
+      if (!c.lit && c.worldPos.distanceTo(pos) < 3.8) {
+        c.lit = true;
+        c.flame.material.opacity = 0.95;
+        c.flame.scale.setScalar(0.75);
+        newlyLit++;
+      }
+    }
+    return newlyLit;
+  }
+
+  function checkSwing(pos) {
+    if (!swing.visible) return false;
+    if (pos.distanceTo(swing.position) < 5.5) {
+      swingNudge = Math.min(1.4, swingNudge + 0.8);
+      return true;
+    }
+    return false;
+  }
+
+  return { update, setAct, placeSwing, setLateral, setLevel, bloomPulse, checkCandles, checkSwing, swing, house };
 }

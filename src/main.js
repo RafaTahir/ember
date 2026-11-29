@@ -153,8 +153,29 @@ const LIGHT = {
   green: { col: 0x7ae89a, name: 'growth' },
   rose:  { col: 0xff8fb8, name: 'warmth' },
   blue:  { col: 0x8cc8ff, name: 'calm' },
+  echo:  { col: 0xfff6d6, name: 'echo' },
 };
 const FAVOURITE = { dawn: 'gold', play: 'green', autumn: 'rose', winter: 'blue', release: null };
+
+const LEVEL_STEM_BOOSTS = {
+  1: {},
+  2: { harp: 0.35 },
+  3: { harp: 0.35, choir: 0.25 },
+  4: { harp: 0.45, choir: 0.4, strings: 0.45 },
+  5: { harp: 0.6, choir: 0.6, strings: 0.65 },
+};
+
+function refreshStems() {
+  if (!currentAct) return;
+  const a = ACTS[currentAct];
+  const boost = LEVEL_STEM_BOOSTS[level] || {};
+  const merged = { box: 0, pad: 0, harp: 0, bass: 0, strings: 0, kick: 0, wind: 0, heart: 0, choir: 0, ...a.stems };
+  for (const [stem, val] of Object.entries(boost)) {
+    merged[stem] = Math.max(merged[stem] || 0, val);
+  }
+  audio.setStems(merged);
+}
+
 function lightStar(n = 1) {
   const before = stars;
   stars = Math.min(12, stars + n);
@@ -165,6 +186,7 @@ function lightStar(n = 1) {
     while (level < 5 && stars >= LEVEL_AT[level]) {
       level++;
       world.setLevel(level);
+      refreshStems();
       levelQueue.push(LEVEL_LINE[level - 1]);
       ui.levelUp(LEVEL_NAME[level - 1]);
       world.bloomPulse();
@@ -179,9 +201,58 @@ function addXp(n) {
 }
 let holdSeconds = 0;
 
+const SETTINGS_KEY = 'ember_settings';
+let settings = { musicVol: 1.0, voiceVol: 1.0, reducedMotion: false };
+try {
+  const saved = localStorage.getItem(SETTINGS_KEY);
+  if (saved) settings = { ...settings, ...JSON.parse(saved) };
+} catch (e) {}
+let reducedMotion = Boolean(settings.reducedMotion) || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      musicVol: audio.musicVol,
+      voiceVol: audio.voiceVol,
+      reducedMotion,
+    }));
+  } catch (e) {}
+}
+
+const BEST_KEY = 'ember_best';
+function getBest() {
+  try {
+    const raw = localStorage.getItem(BEST_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+function saveBest(count, starCount, lvl) {
+  let best = getBest();
+  const current = { count, stars: starCount, level: lvl };
+  if (!best || current.stars > best.stars || (current.stars === best.stars && current.count > best.count)) {
+    best = current;
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {}
+  }
+  return best;
+}
+
 const audio = new AudioEngine();
+audio.setMusicVolume(settings.musicVol);
+audio.setVoiceVolume(settings.voiceVol);
 let paused = false;
 let started = false;
+let perfActive = window.location.search.includes('perf');
+
+function replayLullaby() {
+  if (!audio.ctx) return;
+  audio.buildReplay();
+  audio.setStems({ box: 0.5, pad: 0.5, harp: 0.6, strings: 0.7, choir: 0.75, bass: 0.4, wind: 0.05 });
+  ui.say('listening to the notes you gathered...', 4000);
+  buzz([60, 100, 60]);
+  sparks.burst(lantern.position, 0xffe6a0, 140, 5, 2.5);
+}
 
 const ui = createUI({
   onToggleMute: () => {
@@ -190,7 +261,26 @@ const ui = createUI({
   },
   onResume: () => setPaused(false),
   onRestart: () => location.reload(),
+  onReplayLullaby: () => replayLullaby(),
+  onSetMusicVolume: (v) => {
+    audio.setMusicVolume(v);
+    saveSettings();
+  },
+  onSetVoiceVolume: (v) => {
+    audio.setVoiceVolume(v);
+    saveSettings();
+  },
+  onToggleReducedMotion: (v) => {
+    reducedMotion = v;
+    saveSettings();
+  },
+  initialSettings: {
+    musicVol: settings.musicVol,
+    voiceVol: settings.voiceVol,
+    reducedMotion,
+  },
 });
+if (perfActive) ui.showPerf(true);
 
 function setPaused(p) {
   if (!started || p === paused) return;
@@ -208,8 +298,13 @@ const keys = new Set();
 
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
-  if (k === 'escape' || k === 'p') {
+  if (k === 'escape') {
     setPaused(!paused);
+    return;
+  }
+  if (k === 'p') {
+    perfActive = !perfActive;
+    ui.showPerf(perfActive);
     return;
   }
   keys.add(k);
@@ -302,9 +397,8 @@ function applyAct(act, instant = false) {
   currentAct = act;
   actOrbs = 0;
   ui.setFavourite(FAVOURITE[act], LIGHT);
-  const a = ACTS[act];
   world.setAct(act, instant);
-  audio.setStems({ box: 0, pad: 0, harp: 0, bass: 0, strings: 0, kick: 0, wind: 0, heart: 0, choir: 0, ...a.stems });
+  refreshStems();
   if (act === 'autumn') world.placeSwing(lantern.position.z - 52);
   if (act === 'winter') {
     buzz([60, 400, 60, 700]);
@@ -337,10 +431,14 @@ function spawnOrb(spread) {
   o.drift = currentAct === 'autumn' ? (Math.random() - 0.5) * 2 : 0;
   const fav = FAVOURITE[currentAct];
   const r = Math.random();
-  const others = Object.keys(LIGHT).filter((k) => k !== fav);
-  o.kind = currentAct === 'dawn' ? 'gold' : fav && r < 0.34 ? fav : others[Math.floor(Math.random() * others.length)];
+  const pool = Object.keys(LIGHT).filter((k) => k !== fav && k !== 'echo');
+  let chosen = currentAct === 'dawn' ? 'gold' : fav && r < 0.34 ? fav : pool[Math.floor(Math.random() * pool.length)];
+  if (currentAct !== 'dawn' && stars >= 3 && Math.random() < 0.08) {
+    chosen = 'echo';
+  }
+  o.kind = chosen;
   o.fav = o.kind === fav;
-  o.mesh.material = orbMats[o.kind];
+  o.mesh.material = orbMats[o.kind] || orbMats.gold;
   o.halo.material.color.setHex(LIGHT[o.kind].col);
   o.mesh.userData.base = o.fav ? 1.35 : 1;
   o.mesh.position.set((Math.random() - 0.5) * spread, (Math.random() - 0.3) * (spread * 0.5), lantern.position.z - 45);
@@ -361,11 +459,21 @@ function collect(o) {
   const mult = 1 + Math.min(combo, 10) * 0.1;
   const base = currentAct === 'release' ? 20 : o.fav ? 30 : 10;
   addXp(Math.round(base * mult));
-  if (kind === 'green') world.bloomPulse();
-  if (kind === 'rose') flameSize = Math.min(1.7, flameSize + 0.3);
+  if (kind === 'green') {
+    world.bloomPulse();
+    audio.flourish(o.degree);
+  }
+  if (kind === 'rose') {
+    flameSize = Math.min(1.7, flameSize + 0.3);
+    audio.warmSwell(o.degree);
+  }
   if (kind === 'blue') {
     calmUntil = performance.now() + 7000;
-    audio.playNote(o.degree + 2, 0, false);
+    audio.deepChime(o.degree);
+  }
+  if (kind === 'echo') {
+    audio.echoNote();
+    sparks.burst(o.mesh.position, 0xffffff, 28, 3.2, 1.8);
   }
   if (o.fav) ui.favFlash(LIGHT[kind].name);
   updateFlow();
@@ -406,6 +514,10 @@ const clock = new THREE.Clock();
 let slowTime = 0;
 let qualityLevel = 0;
 let sinceStart = 0;
+let fpsFrames = 0;
+let fpsTime = 0;
+let lastFps = 60;
+let lastMs = 16.6;
 
 function frame() {
   requestAnimationFrame(frame);
@@ -413,6 +525,29 @@ function frame() {
   if (paused) return;
   const dt = Math.min(raw, 0.05);
   const t = clock.elapsedTime;
+
+  fpsFrames++;
+  fpsTime += raw;
+  if (fpsTime >= 0.25) {
+    lastFps = fpsFrames / fpsTime;
+    lastMs = (fpsTime / fpsFrames) * 1000;
+    fpsFrames = 0;
+    fpsTime = 0;
+    if (perfActive) {
+      ui.updatePerf({
+        fps: lastFps,
+        ms: lastMs,
+        dpr: pixelRatio,
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        act: currentAct || 'dawn',
+        bar: started && audio.ctx ? audio.barFloat : 0,
+        stars,
+        xp,
+        levelName: LEVEL_NAME[level - 1],
+      });
+    }
+  }
 
   if (keys.has('arrowleft') || keys.has('a')) input.tx -= dt * 1.8;
   if (keys.has('arrowright') || keys.has('d')) input.tx += dt * 1.8;
@@ -459,7 +594,7 @@ function frame() {
   lantern.scale.setScalar(0.7 + flameSize * 0.3);
   paperMat.emissiveIntensity = 1.1 * flameSize * flicker;
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker);
-  lantern.rotation.z = Math.sin(t * 0.9) * 0.06;
+  lantern.rotation.z = Math.sin(t * 0.9) * (reducedMotion ? 0.02 : 0.06);
 
   camera.position.x += (lantern.position.x * 0.6 - camera.position.x) * Math.min(1, dt * 2);
   camera.position.y += (lantern.position.y * 0.5 + 1.2 - camera.position.y) * Math.min(1, dt * 2);
@@ -477,6 +612,25 @@ function frame() {
   sunLight.target.updateMatrixWorld();
 
   world.update(dt, t, reduce);
+
+  // Micro-verb: Dawn window candles
+  if (currentAct === 'dawn') {
+    const newlyLit = world.checkCandles(lantern.position);
+    if (newlyLit > 0) {
+      audio.playNote(4, 1, false);
+      sparks.burst(lantern.position, 0xffd27a, 22 * newlyLit, 2.6, 1.4);
+      buzz(24);
+      addXp(20 * newlyLit);
+      ui.favFlash('candle lit');
+    }
+  }
+
+  // Micro-verb: Autumn swing
+  if (currentAct === 'autumn') {
+    if (world.checkSwing(lantern.position)) {
+      buzz(14);
+    }
+  }
 
   if (started && !finished) {
     if (lantern.position.z < nextOrbAt) {
@@ -499,9 +653,11 @@ function frame() {
     }
   }
 
-  if (act === 'release' && handsOff) {
+  if (act === 'release' && (handsOff || input.pointer)) {
     tmpV.copy(lantern.position);
-    sparks.burst(tmpV, 0xffe0a0, 2, 1.6, 2.4, 0.6);
+    tmpV.x += (Math.random() - 0.5) * 1.5;
+    tmpV.y += (Math.random() - 0.5) * 1.5;
+    sparks.burst(tmpV, 0xffe0a0, handsOff ? 2 : 1, 1.8, 2.0, 0.5);
   }
   sparks.update(dt);
 
@@ -530,7 +686,8 @@ function frame() {
 
   if (started && !ended && bar >= TOTAL_BARS + 1.5) {
     ended = true;
-    ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1]);
+    const best = saveBest(collected, stars, level);
+    ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1], best);
   }
 
   const pos = motes.geometry.attributes.position;
@@ -544,6 +701,23 @@ function frame() {
     if (y > 10) y = -10;
     pos.setY(i, y);
     pos.setX(i, pos.getX(i) + Math.sin(t * 0.5 + i) * dt * 0.1);
+
+    // Micro-verb: Winter snow parting around lantern while holding
+    if (winter && input.hold) {
+      const mx = pos.getX(i);
+      const my = pos.getY(i);
+      const mz = pos.getZ(i);
+      const dx = mx - lantern.position.x;
+      const dy = my - lantern.position.y;
+      const dz = mz - lantern.position.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < 20 && d2 > 0.04) {
+        const d = Math.sqrt(d2);
+        const push = (4.5 - d) * dt * 4.5;
+        pos.setX(i, mx + (dx / d) * push);
+        pos.setY(i, my + (dy / d) * push);
+      }
+    }
   }
   pos.needsUpdate = true;
   motes.material.color.set(a.orb);
