@@ -53,6 +53,25 @@ export function createSparks(scene, count = 600) {
     }
   }
 
+  function shower(origin, color, n = 36, height = 14, spread = 3.2, lifeSec = 1.6) {
+    c.set(color);
+    for (let i = 0; i < n; i++) {
+      const k = cursor++ % count;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.random() * spread;
+      pos[k * 3] = origin.x + Math.cos(ang) * rad;
+      pos[k * 3 + 1] = origin.y + Math.random() * height;
+      pos[k * 3 + 2] = origin.z + Math.sin(ang) * rad;
+      vel[k * 3] = (Math.random() - 0.5) * 0.35;
+      vel[k * 3 + 1] = -(1.4 + Math.random() * 2.2);
+      vel[k * 3 + 2] = (Math.random() - 0.5) * 0.35;
+      base[k * 3] = c.r;
+      base[k * 3 + 1] = c.g;
+      base[k * 3 + 2] = c.b;
+      life[k] = maxLife[k] = lifeSec * (0.65 + Math.random() * 0.45);
+    }
+  }
+
   function update(dt) {
     const drag = Math.pow(0.35, dt);
     for (let i = 0; i < count; i++) {
@@ -77,7 +96,7 @@ export function createSparks(scene, count = 600) {
     geo.attributes.color.needsUpdate = true;
   }
 
-  return { burst, update };
+  return { burst, shower, update };
 }
 
 function rumble(ms) {

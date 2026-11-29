@@ -216,6 +216,53 @@ const spiralMesh = new THREE.Points(spiralGeo, spiralMat);
 spiralMesh.frustumCulled = false;
 scene.add(spiralMesh);
 
+// Aerodynamic flight streamlines rushing past during updrafts and rolls
+const STREAMLINE_COUNT = 24;
+const streamlineGeo = new THREE.BufferGeometry();
+const streamlinePos = new Float32Array(STREAMLINE_COUNT * 2 * 3);
+const streamlineCol = new Float32Array(STREAMLINE_COUNT * 2 * 3);
+streamlineGeo.setAttribute('position', new THREE.BufferAttribute(streamlinePos, 3));
+streamlineGeo.setAttribute('color', new THREE.BufferAttribute(streamlineCol, 3));
+const streamlineMat = new THREE.LineBasicMaterial({
+  vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const streamlineMesh = new THREE.LineSegments(streamlineGeo, streamlineMat);
+streamlineMesh.frustumCulled = false;
+scene.add(streamlineMesh);
+
+const streamlines = [];
+for (let i = 0; i < STREAMLINE_COUNT; i++) {
+  const ang = (i / STREAMLINE_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+  const rad = 0.5 + Math.random() * 1.8;
+  streamlines.push({
+    rx: Math.cos(ang) * rad,
+    ry: Math.sin(ang) * rad * 0.7,
+    z: (Math.random() - 0.5) * 10.0,
+    speed: 14.0 + Math.random() * 16.0,
+    len: 0.9 + Math.random() * 1.4,
+  });
+}
+
+// Companion escort spirits orbiting the lantern when combo is maintained
+const COMPANION_COUNT = 3;
+const companionGeo = new THREE.BufferGeometry();
+const companionPos = new Float32Array(COMPANION_COUNT * 3);
+const companionCol = new Float32Array(COMPANION_COUNT * 3);
+companionGeo.setAttribute('position', new THREE.BufferAttribute(companionPos, 3));
+companionGeo.setAttribute('color', new THREE.BufferAttribute(companionCol, 3));
+const companionMat = new THREE.PointsMaterial({
+  size: 0.32, map: dotTexture(), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const companionMesh = new THREE.Points(companionGeo, companionMat);
+companionMesh.frustumCulled = false;
+scene.add(companionMesh);
+
+const companions = [
+  { orbitR: 1.15, heightOffset: 0.22, phase: 0.0, speed: 2.2 },
+  { orbitR: 1.55, heightOffset: -0.18, phase: 2.1, speed: -1.7 },
+  { orbitR: 1.85, heightOffset: 0.38, phase: 4.2, speed: 1.5 },
+];
+
 const trailHistory = [];
 
 const world = createWorld(scene, camera, { coarse, isTwilight });
@@ -323,9 +370,11 @@ function lightStar(n = 1) {
     ui.setStars(stars);
     buzz(30);
     sparks.burst(lantern.position, 0xffe6a0, 40, 4, 2, 0.5);
+    sparks.shower(lantern.position, isTwilight ? 0xa5f3fc : 0xffe6a0, 42, 14, 3.2, 1.8);
     if (stars >= 12) {
       ui.fillBottomLights();
       sparks.burst(lantern.position, 0xffd97d, 90, 5.5, 2.8, 0.6);
+      sparks.shower(lantern.position, 0xffd97d, 80, 22, 5.2, 2.6);
       buzz([50, 80, 50, 100]);
       audio.lullabyHarpFlourish();
       audio.furinChime(84, 4);
@@ -829,10 +878,11 @@ function frame() {
   const handsOff = act === 'release' && bar < RELEASE_BAR + 4;
   const wantX = handsOff ? 0 : input.tx;
   const wantY = handsOff ? 0.55 : input.ty;
+  const holding = Boolean(input.hold);
 
   let targetY = wantY * 4;
-  if (input.hold) targetY += 1.8;
-  if (winter) targetY -= input.hold ? 0.2 : 2.2;
+  if (holding) targetY += 1.8;
+  if (winter) targetY -= holding ? 0.2 : 2.2;
   lantern.position.x += (wantX * spread * 0.5 - lantern.position.x) * Math.min(1, dt * 3.2);
   lantern.position.y += (targetY - lantern.position.y) * Math.min(1, dt * (winter ? 1.4 : 3.2));
   lantern.position.y += Math.sin(t * 0.8) * 0.004;
@@ -840,7 +890,7 @@ function frame() {
   lantern.position.z -= dt * calm * (act === 'dawn' ? 4 : winter ? 3 : 6);
 
   let size = 1;
-  if (winter) size = input.hold ? 0.75 : 0.4;
+  if (winter) size = holding ? 0.75 : 0.4;
   if (act === 'release') size = 1.6 + Math.sin(t * 0.6) * 0.1;
   flameSize += (size - flameSize) * Math.min(1, dt * 1.2);
 
@@ -1217,6 +1267,73 @@ function frame() {
   }
   spiralGeo.attributes.position.needsUpdate = true;
   spiralGeo.attributes.color.needsUpdate = true;
+
+  // Aerodynamic flight streamlines: accelerate and elongate during updrafts & rolls
+  const boostStream = holding || spinState.active;
+  const streamSpeedMult = boostStream ? (spinState.active ? 2.5 : 2.0) : (combo > 1 ? 1.35 : 1.0);
+  const streamAlpha = boostStream ? (spinState.active ? 0.95 : 0.82) : (combo > 1 ? 0.38 : 0.12);
+
+  for (let i = 0; i < STREAMLINE_COUNT; i++) {
+    const sl = streamlines[i];
+    sl.z += dt * sl.speed * streamSpeedMult;
+    if (sl.z > 6.0) {
+      sl.z = -8.0 - Math.random() * 4.0;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = (boostStream ? 0.45 : 0.75) + Math.random() * 1.6;
+      sl.rx = Math.cos(ang) * rad;
+      sl.ry = Math.sin(ang) * rad * 0.65;
+    }
+    const i6 = i * 6;
+    const lx = lantern.position.x + sl.rx;
+    const ly = lantern.position.y + sl.ry;
+    const lz = lantern.position.z + sl.z;
+    const slLen = sl.len * (boostStream ? 2.0 : 1.0);
+
+    streamlinePos[i6] = lx;
+    streamlinePos[i6 + 1] = ly;
+    streamlinePos[i6 + 2] = lz - slLen;
+
+    streamlinePos[i6 + 3] = lx;
+    streamlinePos[i6 + 4] = ly;
+    streamlinePos[i6 + 5] = lz;
+
+    const fade = Math.sin(Math.min(1, Math.max(0, (sl.z + 8.0) / 14.0)) * Math.PI) * streamAlpha;
+    streamlineCol[i6] = currentFlameColor.r * fade * 0.35;
+    streamlineCol[i6 + 1] = currentFlameColor.g * fade * 0.35;
+    streamlineCol[i6 + 2] = currentFlameColor.b * fade * 0.35;
+
+    streamlineCol[i6 + 3] = (currentFlameColor.r * 0.7 + 0.3) * fade;
+    streamlineCol[i6 + 4] = (currentFlameColor.g * 0.7 + 0.3) * fade;
+    streamlineCol[i6 + 5] = (currentFlameColor.b * 0.7 + 0.3) * fade;
+  }
+  streamlineGeo.attributes.position.needsUpdate = true;
+  streamlineGeo.attributes.color.needsUpdate = true;
+
+  // Companion escort spirits: flutter around lantern when combo >= 2
+  const companionTargetOp = combo >= 2 ? 0.95 : 0;
+  companionMat.opacity += (companionTargetOp - companionMat.opacity) * Math.min(1, dt * 3.0);
+  if (companionMat.opacity > 0.02) {
+    for (let c = 0; c < COMPANION_COUNT; c++) {
+      const comp = companions[c];
+      comp.phase += dt * comp.speed * (spinState.active ? 4.5 : 1.0);
+      const ang = comp.phase;
+      const r = comp.orbitR * (spinState.active ? 1.4 : 1.0);
+      const cx = lantern.position.x + Math.cos(ang) * r;
+      const cy = lantern.position.y + comp.heightOffset + Math.sin(t * 3.2 + c * 1.5) * 0.14;
+      const cz = lantern.position.z + Math.sin(ang) * (r * 0.85);
+
+      companionPos[c * 3] = cx;
+      companionPos[c * 3 + 1] = cy;
+      companionPos[c * 3 + 2] = cz;
+
+      const flicker = 0.8 + 0.2 * Math.sin(t * 9.0 + c * 2.0);
+      companionCol[c * 3] = (isTwilight ? 0.52 : 1.0) * flicker;
+      companionCol[c * 3 + 1] = (isTwilight ? 0.92 : 0.86) * flicker;
+      companionCol[c * 3 + 2] = (isTwilight ? 1.0 : 0.44) * flicker;
+    }
+    companionGeo.attributes.position.needsUpdate = true;
+    companionGeo.attributes.color.needsUpdate = true;
+  }
 
   if (comboTimer > 0) {
     comboTimer -= dt;

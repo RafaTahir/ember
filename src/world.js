@@ -1805,7 +1805,7 @@ export function createWorld(scene, camera, opts = {}) {
     sun.scale.set(cur.sunScale * sunBoost, cur.sunScale * sunBoost, 1);
     sun.material.color.copy(cur.sun);
 
-    const targetGodRays = (curAct === 'release') ? (level >= 4 ? 0.36 : 0.28) : (curAct === 'dawn') ? 0.18 : 0.0;
+    const targetGodRays = (curAct === 'release' || objectiveFilled) ? (level >= 4 ? 0.38 : 0.30) : (curAct === 'dawn') ? 0.18 : 0.0;
     godRaysMat.uniforms.uOpacity.value += (targetGodRays - godRaysMat.uniforms.uOpacity.value) * Math.min(1, dt * 1.5);
     godRaysMesh.position.set(sun.position.x, sun.position.y - 12, sun.position.z + 20);
     godRaysMesh.rotation.z = Math.sin(t * 0.18) * 0.03;
@@ -1921,21 +1921,45 @@ export function createWorld(scene, camera, opts = {}) {
         pArr[i3 + 1] += dt * (0.28 + spd * 0.25) * (isRelease ? 1.6 : 1.0);
       }
 
-      // Micro-verb: Winter snow parting around lantern warmth field while holding
-      if (isWinter && isHolding && lanternPos) {
+      // Seasonal interactive particle vortexes reacting to lantern flight & warmth
+      if (lanternPos) {
         const dx = pArr[i3] - lanternPos.x;
         const dy = pArr[i3 + 1] - lanternPos.y;
         const dz = pArr[i3 + 2] - lanternPos.z;
         const dsq = dx * dx + dy * dy + dz * dz;
-        if (dsq < 25 && dsq > 0.04) {
+
+        if (isWinter && isHolding) {
+          // Winter snow parting around lantern warmth field while holding
+          if (dsq < 25 && dsq > 0.04) {
+            const d = Math.sqrt(dsq);
+            const force = (5.0 - d) * dt * 8.5;
+            pArr[i3] += (dx / d) * force;
+            pArr[i3 + 1] += (dy / d) * force + dt * 2.2;
+            pArr[i3 + 2] += (dz / d) * force;
+            cArr[i3] = 1.0;
+            cArr[i3 + 1] = 0.88;
+            cArr[i3 + 2] = 0.52;
+          }
+        } else if (isAutumn && dsq < 18 && dsq > 0.04) {
+          // Autumn golden leaves caught in aerodynamic swirling vortex
           const d = Math.sqrt(dsq);
-          const force = (5.0 - d) * dt * 8.5;
-          pArr[i3] += (dx / d) * force;
-          pArr[i3 + 1] += (dy / d) * force + dt * 2.2;
-          pArr[i3 + 2] += (dz / d) * force;
+          const swirlK = (4.2 - d) * dt * 3.8;
+          pArr[i3] += -dz * swirlK + (dx / d) * 0.4 * dt;
+          pArr[i3 + 1] += (isHolding ? 3.6 : 1.8) * dt;
+          pArr[i3 + 2] += dx * swirlK + (dz / d) * 0.4 * dt;
           cArr[i3] = 1.0;
-          cArr[i3 + 1] = 0.88;
-          cArr[i3 + 2] = 0.52;
+          cArr[i3 + 1] = 0.65;
+          cArr[i3 + 2] = 0.22;
+        } else if (curAct === 'play' && dsq < 14 && dsq > 0.04) {
+          // Spring cherry blossom petals fluttering and dancing in flight wake
+          const d = Math.sqrt(dsq);
+          const swirlK = (3.7 - d) * dt * 2.6;
+          pArr[i3] += -dz * swirlK;
+          pArr[i3 + 1] += (isHolding ? 2.8 : 1.2) * dt;
+          pArr[i3 + 2] += dx * swirlK;
+          cArr[i3] = 0.95;
+          cArr[i3 + 1] = 0.72;
+          cArr[i3 + 2] = 0.82;
         }
       }
 
