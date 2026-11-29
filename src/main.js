@@ -924,7 +924,15 @@ function frame() {
   paperMat.emissiveIntensity = (1.15 + Math.min(combo, 10) * 0.12) * flameSize * flicker * comboHarmonic;
   flameGlow.scale.setScalar(1.3 * comboGlowMult * comboHarmonic);
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker * comboGlowMult);
-  flameCore.scale.setScalar(1 + Math.min(combo, 8) * 0.06);
+  flameCore.scale.setScalar((1 + Math.min(combo, 8) * 0.06) * (1 + Math.sin(t * 18.0) * 0.05));
+  flameCore.position.set(Math.sin(t * 14.0) * 0.007, Math.cos(t * 11.0) * 0.007, Math.sin(t * 9.5) * 0.007);
+
+  if ((holding || spinState.active) && Math.random() < (spinState.active ? 0.65 : 0.32)) {
+    const wakeOffX = (Math.random() - 0.5) * 0.25;
+    const wakeOffY = (Math.random() - 0.5) * 0.25;
+    const wakePos = new THREE.Vector3(lantern.position.x + wakeOffX, lantern.position.y + wakeOffY, lantern.position.z + 0.35);
+    sparks.burst(wakePos, currentFlameColor.getHex(), 1, 0.7, 0.45, 0.1);
+  }
 
   const altitudeBreeze = Math.max(0, (lantern.position.y - 1.2) * 0.04);
   const holdBreeze = input.hold ? 0.06 : 0;
