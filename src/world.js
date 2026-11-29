@@ -672,10 +672,42 @@ export function createWorld(scene, camera, opts = {}) {
   const pondMat = new THREE.MeshStandardMaterial({
     color: 0x2e6587, roughness: 0.06, metalness: 0.88, transparent: true, opacity: 0.88,
   });
+  pondMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = timeU;
+    shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vec2 p = position.xz * 1.8;
+      float w1 = sin(p.x * 2.2 + uTime * 2.2) * 0.035;
+      float w2 = cos(p.y * 2.6 - uTime * 1.8) * 0.035;
+      transformed.y += w1 + w2;`
+    ).replace(
+      '#include <beginnormal_vertex>',
+      `#include <beginnormal_vertex>
+      vec2 np = position.xz * 1.8;
+      float nw1 = cos(np.x * 2.2 + uTime * 2.2) * 0.14;
+      float nw2 = -sin(np.y * 2.6 - uTime * 1.8) * 0.14;
+      objectNormal = normalize(vec3(objectNormal.x - nw1, objectNormal.y, objectNormal.z - nw2));`
+    );
+  };
   const pond = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.2, 28), pondMat);
   pond.position.set(-11.0, GROUND_Y - 0.1, -35);
   pond.scale.set(1.4, 1, 2.2);
   pond.visible = false;
+
+  const lilyPadGeo = new THREE.CircleGeometry(0.55, 8);
+  lilyPadGeo.rotateX(-Math.PI / 2);
+  const lilyMat = new THREE.MeshStandardMaterial({ color: 0x2e6b45, roughness: 0.7, side: THREE.DoubleSide });
+  const lilyGroup = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const pad = new THREE.Mesh(lilyPadGeo, lilyMat);
+    const ang = (i / 6) * Math.PI * 2 + 0.35;
+    const rad = 2.8 + (i % 3) * 1.4;
+    pad.position.set(Math.cos(ang) * rad, 0.12, Math.sin(ang) * rad * 1.35);
+    pad.rotation.y = ang + 0.4;
+    lilyGroup.add(pad);
+  }
+  pond.add(lilyGroup);
   scene.add(pond);
 
   const dummy = new THREE.Object3D();
@@ -1531,6 +1563,7 @@ export function createWorld(scene, camera, opts = {}) {
     if (pond.visible) {
       pond.position.z = Math.floor(cam.z / 90) * 90 - 35;
       pond.position.y = GROUND_Y + groundH(pond.position.x, pond.position.z) - 0.2;
+      lilyGroup.position.y = Math.sin(t * 1.8) * 0.02;
     }
   }
 
