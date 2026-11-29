@@ -756,6 +756,10 @@ function collect(o) {
   if (combo >= 3) {
     sparks.burst(lantern.position, isTwilight ? 0xa5f3fc : 0xffe29a, Math.min(18, 4 + combo * 2), 2.2, 0.8, 0.4);
   }
+  if (combo === 4 || combo === 8 || combo === 12) {
+    audio.furinChime(80 + combo * 2, 2);
+    sparks.shower(lantern.position, isTwilight ? 0xa5f3fc : 0xffe29a, 22, 9, 2.2, 1.2);
+  }
   const mult = 1 + Math.min(combo, 10) * 0.1;
   const base = currentAct === 'release' ? 20 : o.fav ? 30 : 10;
   addXp(Math.round(base * mult));
