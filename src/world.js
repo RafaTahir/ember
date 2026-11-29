@@ -618,6 +618,33 @@ export function createWorld(scene, camera, opts = {}) {
   weatherPoints.renderOrder = -6;
   scene.add(weatherPoints);
 
+  // Act II Play: Firefly guide cluster leading player along flight path
+  const FIREFLY_COUNT = 7;
+  const fireflyPos = new Float32Array(FIREFLY_COUNT * 3);
+  const fireflyCol = new Float32Array(FIREFLY_COUNT * 3);
+  for (let i = 0; i < FIREFLY_COUNT; i++) {
+    fireflyCol[i * 3] = 0.52;
+    fireflyCol[i * 3 + 1] = 0.98;
+    fireflyCol[i * 3 + 2] = 0.56;
+  }
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyPos, 3));
+  fireflyGeo.setAttribute('color', new THREE.BufferAttribute(fireflyCol, 3));
+  const fireflyMat = new THREE.PointsMaterial({
+    size: 0.38,
+    map: dotTexture(),
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const fireflyPoints = new THREE.Points(fireflyGeo, fireflyMat);
+  fireflyPoints.frustumCulled = false;
+  scene.add(fireflyPoints);
+  const fireflyLeader = new THREE.Vector3(0, 2, -30);
+  let fireflyCooldown = 0;
+
   const ridgeLayers = [
     { z: -165, lift: 0, mix: 0.55, amp: 1, color: new THREE.Color() },
     { z: -200, lift: 6, mix: 0.8, amp: 1.5, color: new THREE.Color() },
@@ -1184,6 +1211,7 @@ export function createWorld(scene, camera, opts = {}) {
   scene.add(swing);
 
   let swingNudge = 0;
+  let swingCooldown = 0;
 
   // Rich Rustic Cottage
   const house = new THREE.Group();
@@ -1364,7 +1392,7 @@ export function createWorld(scene, camera, opts = {}) {
     return dirty;
   }
 
-  function update(dt, t, reduce) {
+  function update(dt, t, reduce, lanternPos = null, isHolding = false) {
     const k = Math.min(1, dt * 0.9);
     for (const key of Object.keys(tgtColors)) cur[key].lerp(tgtColors[key], k);
     for (const key of ['sunScale', 'sunY', 'sunX', 'stars', 'flowerK', 'cloud', 'wind', 'grass', 'dirt']) cur[key] += (tgt[key] - cur[key]) * k;
@@ -1467,6 +1495,24 @@ export function createWorld(scene, camera, opts = {}) {
         pArr[i3 + 1] -= dt * (0.75 + spd * 0.45);
       } else {
         pArr[i3 + 1] += dt * (0.28 + spd * 0.25) * (isRelease ? 1.6 : 1.0);
+      }
+
+      // Micro-verb: Winter snow parting around lantern warmth field while holding
+      if (isWinter && isHolding && lanternPos) {
+        const dx = pArr[i3] - lanternPos.x;
+        const dy = pArr[i3 + 1] - lanternPos.y;
+        const dz = pArr[i3 + 2] - lanternPos.z;
+        const dsq = dx * dx + dy * dy + dz * dz;
+        if (dsq < 25 && dsq > 0.04) {
+          const d = Math.sqrt(dsq);
+          const force = (5.0 - d) * dt * 8.5;
+          pArr[i3] += (dx / d) * force;
+          pArr[i3 + 1] += (dy / d) * force + dt * 2.2;
+          pArr[i3 + 2] += (dz / d) * force;
+          cArr[i3] = 1.0;
+          cArr[i3 + 1] = 0.88;
+          cArr[i3 + 2] = 0.52;
+        }
       }
 
       // Depth wrapping
@@ -1579,11 +1625,42 @@ export function createWorld(scene, camera, opts = {}) {
       swingNudge = Math.max(0, swingNudge - dt * 0.4);
       if (swing.position.z > cam.z + 10) swing.visible = false;
     }
+    if (swingCooldown > 0) swingCooldown -= dt;
 
     if (pond.visible) {
       pond.position.z = Math.floor(cam.z / 90) * 90 - 35;
       pond.position.y = GROUND_Y + groundH(pond.position.x, pond.position.z) - 0.2;
       lilyGroup.position.y = Math.sin(t * 1.8) * 0.02;
+    }
+
+    // Update firefly guide cluster (Act II Play)
+    const isPlay = curAct === 'play';
+    const targetFireflyOp = isPlay ? 0.95 : 0.0;
+    fireflyMat.opacity += (targetFireflyOp - fireflyMat.opacity) * Math.min(1, dt * 2.5);
+    if (fireflyCooldown > 0) fireflyCooldown -= dt;
+
+    if (fireflyMat.opacity > 0.02) {
+      if (fireflyLeader.z > cam.z - 14) {
+        fireflyLeader.z = cam.z - 34;
+      }
+      fireflyLeader.x = Math.sin(t * 1.1) * 3.6;
+      fireflyLeader.y = 1.8 + Math.cos(t * 1.4) * 1.2;
+
+      const fPos = fireflyGeo.attributes.position.array;
+      const fCol = fireflyGeo.attributes.color.array;
+      for (let i = 0; i < FIREFLY_COUNT; i++) {
+        const fi = i * 3;
+        fPos[fi] = fireflyLeader.x + Math.sin(t * (2.4 + i * 0.4) + i * 1.2) * (0.65 + i * 0.12);
+        fPos[fi + 1] = fireflyLeader.y + Math.cos(t * (1.9 + i * 0.3) + i * 0.9) * (0.45 + i * 0.1);
+        fPos[fi + 2] = fireflyLeader.z + Math.sin(t * (2.1 + i * 0.5) + i * 1.7) * (0.8 + i * 0.15);
+
+        const flicker = 0.75 + Math.sin(t * 7.5 + i * 2.2) * 0.25;
+        fCol[fi] = 0.52 * flicker;
+        fCol[fi + 1] = 0.98 * flicker;
+        fCol[fi + 2] = 0.56 * flicker;
+      }
+      fireflyGeo.attributes.position.needsUpdate = true;
+      fireflyGeo.attributes.color.needsUpdate = true;
     }
   }
 
@@ -1602,13 +1679,24 @@ export function createWorld(scene, camera, opts = {}) {
   }
 
   function checkSwing(pos) {
-    if (!swing.visible) return false;
-    if (pos.distanceTo(swing.position) < 5.5) {
-      swingNudge = Math.min(1.4, swingNudge + 0.8);
+    if (!swing.visible || swingCooldown > 0) return false;
+    if (pos.distanceTo(swing.position) < 5.2) {
+      swingNudge = Math.min(1.8, swingNudge + 1.2);
+      swingCooldown = 4.0;
       return true;
     }
     return false;
   }
 
-  return { update, setAct, placeSwing, setLateral, setLevel, bloomPulse, checkCandles, checkSwing, swing, house };
+  function checkFireflies(pos) {
+    if (curAct !== 'play' || fireflyCooldown > 0) return false;
+    if (pos.distanceTo(fireflyLeader) < 3.8) {
+      fireflyCooldown = 3.5;
+      fireflyLeader.z -= 24;
+      return true;
+    }
+    return false;
+  }
+
+  return { update, setAct, placeSwing, setLateral, setLevel, bloomPulse, checkCandles, checkSwing, checkFireflies, fireflyLeader, swing, house };
 }

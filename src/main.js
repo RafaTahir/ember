@@ -137,6 +137,18 @@ lantern.add(flameCore);
 const flameGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xff9a3c, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
 flameGlow.scale.setScalar(1.3);
 lantern.add(flameGlow);
+
+const warmthAuraMat = new THREE.MeshBasicMaterial({
+  color: 0xffb266,
+  transparent: true,
+  opacity: 0,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.BackSide,
+});
+const warmthAura = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), warmthAuraMat);
+warmthAura.scale.setScalar(0.001);
+lantern.add(warmthAura);
 scene.add(lantern);
 
 const beamGeo = new THREE.CylinderGeometry(0.35, 1.2, 1, 16, 1, true);
@@ -768,6 +780,10 @@ function frame() {
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker * comboGlowMult);
   flameCore.scale.setScalar(1 + Math.min(combo, 8) * 0.06);
 
+  const warmthActive = winter && input.hold;
+  warmthAura.scale.setScalar(warmthActive ? 2.5 + Math.sin(t * 3.5) * 0.15 : 0.001);
+  warmthAuraMat.opacity += ((warmthActive ? 0.22 : 0) - warmthAuraMat.opacity) * Math.min(1, dt * 5.0);
+
   // Ability: Rolling lantern & zapping the light up field below
   if (rollState.cooldown > 0) rollState.cooldown = Math.max(0, rollState.cooldown - dt);
 
@@ -856,7 +872,7 @@ function frame() {
   sunLight.target.position.set(camera.position.x, -9, camera.position.z - 40);
   sunLight.target.updateMatrixWorld();
 
-  world.update(dt, t, reduce);
+  world.update(dt, t, reduce, lantern.position, input.hold && winter);
 
   // Micro-verb: Dawn window candles
   if (currentAct === 'dawn') {
@@ -870,10 +886,28 @@ function frame() {
     }
   }
 
+  // Micro-verb: Play firefly trail
+  if (currentAct === 'play') {
+    if (world.checkFireflies(lantern.position)) {
+      audio.playNote(3, 1, false);
+      audio.playNote(5, 2, false);
+      sparks.burst(lantern.position, 0x86efac, 22, 2.4, 1.3);
+      sparks.burst(world.fireflyLeader, 0xfef08a, 14, 2.0, 1.0);
+      buzz([18, 30, 24]);
+      addXp(30);
+      ui.favFlash('firefly trail');
+    }
+  }
+
   // Micro-verb: Autumn swing
   if (currentAct === 'autumn') {
     if (world.checkSwing(lantern.position)) {
-      buzz(14);
+      audio.frostChime();
+      sparks.burst(world.swing.position, 0xdf8435, 24, 2.5, 1.4);
+      sparks.burst(lantern.position, 0xffa050, 16, 2.0, 1.2);
+      buzz(24);
+      addXp(25);
+      ui.favFlash('the swing sways...');
     }
   }
 
