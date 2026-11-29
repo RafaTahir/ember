@@ -621,6 +621,7 @@ let comboTimer = 0;
 const ambTarget = new THREE.Color();
 const lightTarget = new THREE.Color();
 const tmpV = new THREE.Vector3();
+let fluteCooldown = 0;
 
 function updateFlow() {
   if (currentAct === 'play') audio.targets.strings = Math.min(0.6, combo * 0.07);
@@ -633,6 +634,9 @@ function applyAct(act, instant = false) {
   ui.setFavourite(FAVOURITE[act], LIGHT);
   world.setAct(act, instant);
   refreshStems();
+  if (!instant) {
+    audio.furinChime(81, 3);
+  }
   if (act === 'autumn') world.placeSwing(lantern.position.z - 52);
   if (act === 'winter') {
     buzz([60, 400, 60, 700]);
@@ -1006,7 +1010,14 @@ function frame() {
   sunLight.target.position.set(camera.position.x, -9, camera.position.z - 40);
   sunLight.target.updateMatrixWorld();
 
-  world.update(dt, t, reduce, lantern.position, input.hold && winter, stars, stars >= 12);
+  world.update(dt, t, reduce, lantern.position, input.hold && winter, stars, stars >= 12, currentFlameColor);
+
+  // Soaring bamboo flute breath aloft
+  if (fluteCooldown > 0) fluteCooldown -= dt;
+  if (input.hold && lantern.position.y > 2.0 && fluteCooldown <= 0) {
+    fluteCooldown = 3.6;
+    audio.fluteBreath(74, 0.85);
+  }
 
   // Micro-verb: Dawn window candles
   if (currentAct === 'dawn') {
@@ -1050,6 +1061,7 @@ function frame() {
   if (shrinesLit > 0) {
     audio.playNote(2, 1, false);
     audio.playNote(6, 2, false);
+    audio.furinChime(86, 2);
     sparks.burst(lantern.position, 0xffd27a, 28 * shrinesLit, 3.2, 1.6);
     buzz([20, 35, 45]);
     addXp(30 * shrinesLit);

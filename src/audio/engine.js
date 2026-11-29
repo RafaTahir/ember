@@ -351,6 +351,104 @@ export class AudioEngine {
     noiseSrc.stop(t + dur + 0.02);
   }
 
+  fluteBreath(midiNote = 76, intensity = 1.0) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.01;
+    const dur = 0.85;
+    const peakGain = 0.032 * Math.min(1.2, intensity);
+    const freq = midi(midiNote);
+
+    // 1. Warm sine body with organic micro-vibrato
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.6;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(0, t);
+    lfoGain.gain.linearRampToValueAtTime(freq * 0.008, t + 0.35); // subtle pitch vibrato
+    lfo.connect(lfoGain).connect(osc.frequency);
+
+    const oscGain = ctx.createGain();
+    oscGain.gain.setValueAtTime(0.0001, t);
+    oscGain.gain.linearRampToValueAtTime(peakGain, t + 0.16);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    // 2. Whispering breath air
+    const breathLen = Math.floor(ctx.sampleRate * 0.45);
+    const breathBuf = ctx.createBuffer(1, breathLen, ctx.sampleRate);
+    const bData = breathBuf.getChannelData(0);
+    for (let i = 0; i < breathLen; i++) bData[i] = (Math.random() * 2 - 1) * 0.02;
+    const breathSrc = ctx.createBufferSource();
+    breathSrc.buffer = breathBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 480;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = Math.min(2400, freq * 1.5);
+    bp.Q.value = 2.4;
+
+    const breathGain = ctx.createGain();
+    breathGain.gain.setValueAtTime(0.0001, t);
+    breathGain.gain.linearRampToValueAtTime(peakGain * 0.4, t + 0.1);
+    breathGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+
+    breathSrc.connect(hp).connect(bp).connect(breathGain);
+
+    osc.connect(oscGain);
+    const out = this.reverb || this.stems.pad || this.dry;
+    oscGain.connect(out);
+    breathGain.connect(out);
+
+    osc.start(t);
+    lfo.start(t);
+    breathSrc.start(t);
+    osc.stop(t + dur + 0.05);
+    lfo.stop(t + dur + 0.05);
+    breathSrc.stop(t + 0.5);
+  }
+
+  furinChime(basePitch = 84, count = 2) {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime + 0.01;
+    const out = this.reverb || this.stems.box || this.dry;
+
+    for (let c = 0; c < count; c++) {
+      const strikeT = t0 + c * 0.045;
+      const noteMidi = basePitch + (c === 1 ? 5 : c === 2 ? 7 : 0);
+      const f0 = midi(noteMidi);
+      // Inharmonic partials of a porcelain bell
+      const partials = [1.0, 2.76, 5.4];
+      const partialGains = [0.022, 0.011, 0.004];
+
+      for (let p = 0; p < partials.length; p++) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f0 * partials[p], strikeT);
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(1400, strikeT);
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, strikeT);
+        g.gain.linearRampToValueAtTime(partialGains[p], strikeT + 0.004);
+        const decay = 0.65 / (1 + p * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.0001, strikeT + decay);
+
+        osc.connect(hp).connect(g).connect(out);
+        osc.start(strikeT);
+        osc.stop(strikeT + decay + 0.02);
+      }
+    }
+  }
+
   zapImpact(degree = 0, intensity = 1) {
     if (!this.ctx || this.muted) return;
     const ctx = this.ctx;

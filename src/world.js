@@ -308,14 +308,21 @@ export function createWorld(scene, camera, opts = {}) {
   const grassU = { value: 0.7 };
   const dirtU = { value: 0.5 };
 
+  const lanternPosU = { value: new THREE.Vector3(0, 2, 0) };
+  const lanternColorU = { value: new THREE.Color(0xffa24a) };
+  const warmthAuraU = { value: 2.2 };
+
   function patch(mat, { vertexExtra = '', fade = 0, fragExtra = '' } = {}) {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = timeU;
       sh.uniforms.uWind = windU;
       sh.uniforms.uGrass = grassU;
       sh.uniforms.uFade = { value: fade };
-      sh.vertexShader = 'uniform float uTime; uniform float uWind; uniform float uGrass;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexExtra}`);
-      sh.fragmentShader = 'uniform float uFade;\n' + sh.fragmentShader.replace(
+      sh.uniforms.uLanternPos = lanternPosU;
+      sh.uniforms.uLanternColor = lanternColorU;
+      sh.uniforms.uWarmthAura = warmthAuraU;
+      sh.vertexShader = 'uniform float uTime; uniform float uWind; uniform float uGrass; uniform vec3 uLanternPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexExtra}`);
+      sh.fragmentShader = 'uniform float uFade; uniform vec3 uLanternPos; uniform vec3 uLanternColor; uniform float uWarmthAura;\n' + sh.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
         if (uFade > 0.0) { float fd = length(vViewPosition); float fk = 1.0 - smoothstep(uFade, uFade + 22.0, fd); float hs = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); if (hs > fk) discard; }`
@@ -765,6 +772,9 @@ export function createWorld(scene, camera, opts = {}) {
     shader.uniforms.uDirt = dirtU;
     shader.uniforms.uTime = timeU;
     shader.uniforms.uCloud = cloudU;
+    shader.uniforms.uLanternPos = lanternPosU;
+    shader.uniforms.uLanternColor = lanternColorU;
+    shader.uniforms.uWarmthAura = warmthAuraU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vWP;\n${GLSL_H}`)
       .replace('#include <beginnormal_vertex>', `
@@ -778,7 +788,7 @@ export function createWorld(scene, camera, opts = {}) {
         #endif`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = wp0;\n transformed.y += hh(wp0);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vWP; uniform float uDirt; uniform float uTime; uniform float uCloud;\n${GLSL_NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vWP; uniform float uDirt; uniform float uTime; uniform float uCloud; uniform vec3 uLanternPos; uniform vec3 uLanternColor; uniform float uWarmthAura;\n${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float gn = fbm(vWP * 0.45);
         float gn2 = fbm(vWP * 0.06 + 7.0);
@@ -787,7 +797,13 @@ export function createWorld(scene, camera, opts = {}) {
         diffuseColor.rgb *= 0.7 + 0.55 * gn;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.02, 0.78), smoothstep(0.45, 0.75, gn2));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.26, 0.17) * (0.7 + 0.6 * gn), smoothstep(0.66, 0.8, gn3) * uDirt);
-        diffuseColor.rgb *= 1.0 - smoothstep(0.46, 0.72, cShadow) * 0.22 * uCloud;`);
+        diffuseColor.rgb *= 1.0 - smoothstep(0.46, 0.72, cShadow) * 0.22 * uCloud;
+        float dEmber = length(vWP - uLanternPos.xz);
+        if (dEmber < 7.2) {
+          float thawK = smoothstep(uWarmthAura, 0.0, dEmber);
+          float caustic = sin(dEmber * 4.8 - uTime * 2.8) * 0.5 + 0.5;
+          diffuseColor.rgb += uLanternColor * thawK * (0.28 + 0.24 * caustic);
+        }`);
   };
   const GSEG = 1.25;
   const groundGeo = new THREE.PlaneGeometry(200, 170, Math.round(200 / GSEG), Math.round(170 / GSEG));
@@ -1122,7 +1138,15 @@ export function createWorld(scene, camera, opts = {}) {
       transformed.x *= 1.0;
       float gs = sin(uTime * 1.7 + instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.38);
       transformed.x += gs * 0.22 * position.y * position.y * uWind * 2.2;
-      transformed.z += cos(uTime * 1.3 + instanceMatrix[3].z * 0.5) * 0.12 * position.y * position.y * uWind * 2.2;`,
+      transformed.z += cos(uTime * 1.3 + instanceMatrix[3].z * 0.5) * 0.12 * position.y * position.y * uWind * 2.2;
+      vec2 dGrass = instanceMatrix[3].xz - uLanternPos.xz;
+      float dGDist = length(dGrass);
+      if (dGDist < 3.8) {
+        float wakeK = (1.0 - dGDist / 3.8) * position.y * 0.42;
+        vec2 wakeDir = dGrass / max(dGDist, 0.001);
+        transformed.x += wakeDir.x * wakeK;
+        transformed.z += wakeDir.y * wakeK;
+      }`,
   });
   const grass = new THREE.InstancedMesh(bladeGeometry(), grassMat, GRASS);
   grass.frustumCulled = false;
@@ -1163,6 +1187,8 @@ export function createWorld(scene, camera, opts = {}) {
     sh.uniforms.uStemColor = uStemColor;
     sh.uniforms.uCenterColor = uCenterColor;
     sh.uniforms.uFade = { value: 58 };
+    sh.uniforms.uLanternPos = lanternPosU;
+    sh.uniforms.uLanternColor = lanternColorU;
 
     sh.vertexShader = `
       attribute float aPart;
@@ -1287,6 +1313,8 @@ export function createWorld(scene, camera, opts = {}) {
       uniform vec3 uStemColor;
       uniform vec3 uCenterColor;
       uniform float uFade;
+      uniform vec3 uLanternPos;
+      uniform vec3 uLanternColor;
     ` + sh.fragmentShader
       .replace(
         '#include <clipping_planes_fragment>',
@@ -1337,6 +1365,12 @@ export function createWorld(scene, camera, opts = {}) {
 
         if (uPulse > 0.01) {
           diffuseColor.rgb += diffuseColor.rgb * uPulse * 1.7;
+        }
+
+        float dFlower = length(vWorldPos.xz - uLanternPos.xz);
+        if (dFlower < 4.2) {
+          float bioK = smoothstep(4.2, 0.0, dFlower) * 0.42;
+          diffuseColor.rgb += uLanternColor * bioK;
         }
       `);
   };
@@ -1660,7 +1694,12 @@ export function createWorld(scene, camera, opts = {}) {
     return dirty;
   }
 
-  function update(dt, t, reduce, lanternPos = null, isHolding = false, starsCount = 0, objectiveFilled = false) {
+  function update(dt, t, reduce, lanternPos = null, isHolding = false, starsCount = 0, objectiveFilled = false, flameColor = null) {
+    if (lanternPos) lanternPosU.value.copy(lanternPos);
+    if (flameColor) lanternColorU.value.copy(flameColor);
+    const targetAura = (isHolding && curAct === 'winter') ? 5.8 : (isHolding ? 4.2 : 2.2);
+    warmthAuraU.value += (targetAura - warmthAuraU.value) * Math.min(1, dt * 4.0);
+
     const k = Math.min(1, dt * 0.9);
     for (const key of Object.keys(tgtColors)) cur[key].lerp(tgtColors[key], k);
     for (const key of ['sunScale', 'sunY', 'sunX', 'stars', 'flowerK', 'cloud', 'wind', 'grass', 'dirt']) cur[key] += (tgt[key] - cur[key]) * k;
