@@ -583,6 +583,41 @@ export function createWorld(scene, camera, opts = {}) {
     clouds.push({ w, ox: rand(-140, 140), oy: rand(34, 70), oz: -rand(120, 175), vx: rand(0.2, 0.7) });
   }
 
+  // Ambient seasonal weather particle system (pollen motes, autumn leaves, winter snow, release embers)
+  const WEATHER_COUNT = 340;
+  const weatherPos = new Float32Array(WEATHER_COUNT * 3);
+  const weatherCol = new Float32Array(WEATHER_COUNT * 3);
+  const weatherPhase = new Float32Array(WEATHER_COUNT);
+  const weatherSpeed = new Float32Array(WEATHER_COUNT);
+
+  for (let i = 0; i < WEATHER_COUNT; i++) {
+    weatherPos[i * 3] = rand(-18, 18);
+    weatherPos[i * 3 + 1] = rand(-2, 12);
+    weatherPos[i * 3 + 2] = -rand(0, 50);
+    weatherCol[i * 3] = 1.0;
+    weatherCol[i * 3 + 1] = 0.9;
+    weatherCol[i * 3 + 2] = 0.6;
+    weatherPhase[i] = Math.random() * Math.PI * 2;
+    weatherSpeed[i] = rand(0.7, 1.4);
+  }
+
+  const weatherGeo = new THREE.BufferGeometry();
+  weatherGeo.setAttribute('position', new THREE.BufferAttribute(weatherPos, 3));
+  weatherGeo.setAttribute('color', new THREE.BufferAttribute(weatherCol, 3));
+  const weatherMat = new THREE.PointsMaterial({
+    size: 0.16,
+    map: dotTexture(),
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const weatherPoints = new THREE.Points(weatherGeo, weatherMat);
+  weatherPoints.frustumCulled = false;
+  weatherPoints.renderOrder = -6;
+  scene.add(weatherPoints);
+
   const ridgeLayers = [
     { z: -165, lift: 0, mix: 0.55, amp: 1, color: new THREE.Color() },
     { z: -200, lift: 6, mix: 0.8, amp: 1.5, color: new THREE.Color() },
@@ -1345,6 +1380,70 @@ export function createWorld(scene, camera, opts = {}) {
     cloudMesh.instanceMatrix.needsUpdate = true;
     cloudMat.opacity += (cur.cloud - cloudMat.opacity) * Math.min(1, dt);
     cloudMat.color.copy(tmpC.copy(cur.hor).lerp(white, 0.55));
+
+    // Update seasonal airborne weather particles
+    const camZ = cam.z;
+    const camX = cam.x;
+    const camY = cam.y;
+    const isAutumn = curAct === 'autumn';
+    const isWinter = curAct === 'winter';
+    const isRelease = curAct === 'release';
+
+    let tgtR = 1.0, tgtG = 0.92, tgtB = 0.65, tgtSize = 0.15;
+    if (isAutumn) {
+      tgtR = 0.94; tgtG = 0.48; tgtB = 0.16; tgtSize = 0.22;
+    } else if (isWinter) {
+      tgtR = 0.88; tgtG = 0.94; tgtB = 1.0; tgtSize = 0.18;
+    } else if (isRelease) {
+      tgtR = 1.0; tgtG = 0.84; tgtB = 0.52; tgtSize = 0.20;
+    }
+    weatherMat.size += (tgtSize - weatherMat.size) * Math.min(1, dt * 1.5);
+
+    const posAttr = weatherGeo.attributes.position;
+    const colAttr = weatherGeo.attributes.color;
+    const pArr = posAttr.array;
+    const cArr = colAttr.array;
+
+    for (let i = 0; i < WEATHER_COUNT; i++) {
+      const i3 = i * 3;
+      const spd = weatherSpeed[i];
+      const ph = weatherPhase[i];
+
+      // Horizontal wobble with wind
+      pArr[i3] += Math.sin(t * 1.8 + ph) * dt * (0.8 + cur.wind * 0.4);
+
+      // Vertical drift
+      if (isAutumn || isWinter) {
+        pArr[i3 + 1] -= dt * (0.75 + spd * 0.45);
+      } else {
+        pArr[i3 + 1] += dt * (0.28 + spd * 0.25) * (isRelease ? 1.6 : 1.0);
+      }
+
+      // Depth wrapping
+      if (pArr[i3 + 2] > camZ + 8) {
+        pArr[i3 + 2] = camZ - 48 - Math.random() * 8;
+        pArr[i3] = camX + rand(-18, 18);
+        pArr[i3 + 1] = camY + rand(-2, 10);
+      } else if (pArr[i3 + 2] < camZ - 56) {
+        pArr[i3 + 2] = camZ + rand(-2, 6);
+      }
+
+      // Height bounds wrapping
+      const gHeight = GROUND_Y + groundH(pArr[i3], pArr[i3 + 2]);
+      if (pArr[i3 + 1] < gHeight + 0.1) {
+        pArr[i3 + 1] = camY + rand(6, 12);
+        pArr[i3 + 2] = camZ - rand(10, 45);
+      } else if (pArr[i3 + 1] > camY + 14) {
+        pArr[i3 + 1] = gHeight + rand(0.5, 4);
+      }
+
+      // Color lerp
+      cArr[i3] += (tgtR - cArr[i3]) * Math.min(1, dt * 2.0);
+      cArr[i3 + 1] += (tgtG - cArr[i3 + 1]) * Math.min(1, dt * 2.0);
+      cArr[i3 + 2] += (tgtB - cArr[i3 + 2]) * Math.min(1, dt * 2.0);
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
 
     for (const L of ridgeLayers) {
       L.mesh.position.set(cam.x, GROUND_Y + L.lift, cam.z + L.z);
