@@ -889,7 +889,7 @@ export function createWorld(scene, camera, opts = {}) {
       float nw2 = -sin(np.y * 2.6 - uTime * 1.8) * 0.14;
       objectNormal = normalize(vec3(objectNormal.x - nw1, objectNormal.y, objectNormal.z - nw2));`
     );
-    shader.fragmentShader = 'uniform vec3 uLanternPos;\nuniform float uLanternLight;\nvarying vec2 vPondWorld;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float uTime;\nuniform vec3 uLanternPos;\nuniform float uLanternLight;\nvarying vec2 vPondWorld;\n' + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       float dL = length(vPondWorld - uLanternPos.xz);
