@@ -645,6 +645,45 @@ export function createWorld(scene, camera, opts = {}) {
   const fireflyLeader = new THREE.Vector3(0, 2, -30);
   let fireflyCooldown = 0;
 
+  // Luminous bottom field lights (ignite and fill the meadow when the 12 objective lanterns are filled)
+  const BOTTOM_LIGHTS = 48;
+  const bottomLightGeo = new THREE.BufferGeometry();
+  const bottomLightPos = new Float32Array(BOTTOM_LIGHTS * 3);
+  const bottomLightCol = new Float32Array(BOTTOM_LIGHTS * 3);
+  const BL_COLORS = [
+    new THREE.Color(0xffd27a), // warm gold
+    new THREE.Color(0xff9e54), // amber
+    new THREE.Color(0x86efac), // soft mint
+    new THREE.Color(0xf472b6), // rose
+    new THREE.Color(0x93c5fd), // twilight azure
+  ];
+  for (let i = 0; i < BOTTOM_LIGHTS; i++) {
+    const x = rand(-26, 26);
+    const z = -rand(15, 110);
+    bottomLightPos[i * 3] = x;
+    bottomLightPos[i * 3 + 1] = GROUND_Y + groundH(x, z) + 0.35;
+    bottomLightPos[i * 3 + 2] = z;
+
+    const c = BL_COLORS[i % BL_COLORS.length];
+    bottomLightCol[i * 3] = c.r;
+    bottomLightCol[i * 3 + 1] = c.g;
+    bottomLightCol[i * 3 + 2] = c.b;
+  }
+  bottomLightGeo.setAttribute('position', new THREE.BufferAttribute(bottomLightPos, 3));
+  bottomLightGeo.setAttribute('color', new THREE.BufferAttribute(bottomLightCol, 3));
+  const bottomLightMat = new THREE.PointsMaterial({
+    size: 0.9,
+    map: dotTexture(),
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const bottomLightPoints = new THREE.Points(bottomLightGeo, bottomLightMat);
+  bottomLightPoints.frustumCulled = false;
+  scene.add(bottomLightPoints);
+
   const ridgeLayers = [
     { z: -165, lift: 0, mix: 0.55, amp: 1, color: new THREE.Color() },
     { z: -200, lift: 6, mix: 0.8, amp: 1.5, color: new THREE.Color() },
@@ -1392,7 +1431,7 @@ export function createWorld(scene, camera, opts = {}) {
     return dirty;
   }
 
-  function update(dt, t, reduce, lanternPos = null, isHolding = false) {
+  function update(dt, t, reduce, lanternPos = null, isHolding = false, starsCount = 0, objectiveFilled = false) {
     const k = Math.min(1, dt * 0.9);
     for (const key of Object.keys(tgtColors)) cur[key].lerp(tgtColors[key], k);
     for (const key of ['sunScale', 'sunY', 'sunX', 'stars', 'flowerK', 'cloud', 'wind', 'grass', 'dirt']) cur[key] += (tgt[key] - cur[key]) * k;
@@ -1661,6 +1700,38 @@ export function createWorld(scene, camera, opts = {}) {
       }
       fireflyGeo.attributes.position.needsUpdate = true;
       fireflyGeo.attributes.color.needsUpdate = true;
+    }
+
+    // Bottom field lights: ignite and fill up when the 12 objective lanterns are gathered
+    const targetBottomOp = objectiveFilled ? 0.95 : Math.min(0.28, starsCount / 32);
+    bottomLightMat.opacity += (targetBottomOp - bottomLightMat.opacity) * Math.min(1, dt * 2.0);
+
+    if (bottomLightMat.opacity > 0.01) {
+      const bArr = bottomLightGeo.attributes.position.array;
+      const bColArr = bottomLightGeo.attributes.color.array;
+      const camZ = cam.z;
+      for (let i = 0; i < BOTTOM_LIGHTS; i++) {
+        const bi = i * 3;
+        if (bArr[bi + 2] > camZ + 8) {
+          const x = rand(-26, 26);
+          const z = camZ - rand(45, 115);
+          bArr[bi] = x;
+          bArr[bi + 1] = GROUND_Y + groundH(x, z) + 0.35;
+          bArr[bi + 2] = z;
+        }
+        const sh = 0.82 + 0.18 * Math.sin(t * 2.8 + i * 1.4);
+        const c = BL_COLORS[i % BL_COLORS.length];
+        bColArr[bi] = c.r * sh;
+        bColArr[bi + 1] = c.g * sh;
+        bColArr[bi + 2] = c.b * sh;
+      }
+      bottomLightGeo.attributes.position.needsUpdate = true;
+      bottomLightGeo.attributes.color.needsUpdate = true;
+      bottomLightMat.size = (0.8 + Math.sin(t * 2.4) * 0.14) * (objectiveFilled ? 1.35 : 1.0);
+    }
+
+    if (objectiveFilled) {
+      pulse = Math.max(pulse, 0.45 + 0.25 * Math.sin(t * 1.8));
     }
   }
 

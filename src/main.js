@@ -316,6 +316,11 @@ function lightStar(n = 1) {
     ui.setStars(stars);
     buzz(30);
     sparks.burst(lantern.position, 0xffe6a0, 40, 4, 2, 0.5);
+    if (stars >= 12) {
+      ui.fillBottomLights();
+      sparks.burst(lantern.position, 0xffd97d, 70, 5, 2.5, 0.6);
+      buzz([50, 80, 50, 100]);
+    }
     while (level < 5 && stars >= LEVEL_AT[level]) {
       level++;
       world.setLevel(level);
@@ -399,33 +404,60 @@ function replayLullaby() {
   sparks.burst(lantern.position, 0xffe6a0, 140, 5, 2.5);
 }
 
-const rollState = {
+const spinState = {
   active: false,
   timer: 0,
-  duration: 0.58,
+  duration: 0.52,
   cooldown: 0,
-  maxCooldown: 1.8,
+  maxCooldown: 1.2,
 };
+
+const shineState = {
+  active: false,
+  timer: 0,
+  duration: 0.65,
+  cooldown: 0,
+  maxCooldown: 1.4,
+};
+
+const rollState = spinState; // alias for backwards compatibility
 
 let tasselAngleX = 0, tasselAngleZ = 0;
 let tasselVelX = 0, tasselVelZ = 0;
 let prevLanternX = 0, prevLanternZ = 0;
 
-function triggerRollZap() {
-  if (rollState.cooldown > 0 || !started || paused || ended) return;
-  rollState.active = true;
-  rollState.timer = 0;
-  rollState.cooldown = rollState.maxCooldown;
+function triggerSpin() {
+  if (spinState.cooldown > 0 || !started || paused || ended) return;
+  spinState.active = true;
+  spinState.timer = 0;
+  spinState.cooldown = spinState.maxCooldown;
 
-  ui.setZapCooldown(rollState.maxCooldown);
+  ui.setSpinCooldown(spinState.maxCooldown);
   audio.rollWhoosh(1.0);
+  buzz([18, 30]);
+  sparks.burst(lantern.position, 0xffd97d, 28, 3.6, 1.4, 0.4);
+}
+
+function triggerShine() {
+  if (shineState.cooldown > 0 || !started || paused || ended) return;
+  shineState.active = true;
+  shineState.timer = 0;
+  shineState.cooldown = shineState.maxCooldown;
+
+  ui.setShineCooldown(shineState.maxCooldown);
   audio.zapImpact(level);
-  buzz([25, 40, 60]);
+  world.bloomPulse();
+  buzz([25, 45]);
 
   const gx = lantern.position.x;
   const gz = lantern.position.z;
   const gy = GROUND_Y + groundH(gx, gz);
-  sparks.burst(new THREE.Vector3(gx, gy + 0.3, gz), 0xffd97d, 40, 4.5, 1.2, 0.4);
+  sparks.burst(new THREE.Vector3(gx, gy + 0.3, gz), 0xffecc0, 36, 4.6, 1.5, 0.5);
+}
+
+function triggerRollZap() {
+  triggerShine();
+  triggerSpin();
 }
 
 const ui = createUI({
@@ -436,6 +468,8 @@ const ui = createUI({
   onResume: () => setPaused(false),
   onRestart: () => location.reload(),
   onReplayLullaby: () => replayLullaby(),
+  onTriggerShine: () => triggerShine(),
+  onTriggerSpin: () => triggerSpin(),
   onTriggerZap: () => triggerRollZap(),
   onSetMusicVolume: (v) => {
     audio.setMusicVolume(v);
@@ -461,6 +495,8 @@ function setPaused(p) {
   if (!started || p === paused) return;
   paused = p;
   ui.setPaused(p);
+  if (p) document.body.classList.remove('in-game');
+  else if (started && !ended) document.body.classList.add('in-game');
   if (audio.ctx) (p ? audio.ctx.suspend() : audio.ctx.resume()).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => {
@@ -482,11 +518,14 @@ window.addEventListener('keydown', (e) => {
     ui.showPerf(perfActive);
     return;
   }
-  if (k === 'e' || k === 'r' || k === 'shift') {
-    triggerRollZap();
+  if (k === 'e' || k === 'r') {
+    triggerSpin();
+  }
+  if (k === 'f' || k === 'q' || k === 'shift') {
+    triggerShine();
   }
   keys.add(k);
-  if (e.key === ' ') {
+  if (e.key === ' ' || e.code === 'Space') {
     input.hold = true;
     e.preventDefault();
   }
@@ -497,7 +536,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.key.toLowerCase());
-  if (e.key === ' ') input.hold = false;
+  if (e.key === ' ' || e.code === 'Space') input.hold = false;
 });
 function pointerToTarget(e) {
   input.tx = (e.clientX / window.innerWidth) * 2 - 1;
@@ -505,15 +544,20 @@ function pointerToTarget(e) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   input.pointer = true;
-  input.hold = true;
   pointerToTarget(e);
+  if (e.pointerType === 'mouse') {
+    if (e.button === 0) triggerShine();
+    else if (e.button === 2) triggerSpin();
+  } else {
+    input.hold = true;
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (input.pointer || e.pointerType === 'mouse') pointerToTarget(e);
 });
-window.addEventListener('pointerup', () => {
+window.addEventListener('pointerup', (e) => {
   input.pointer = false;
-  input.hold = false;
+  if (e.pointerType !== 'mouse') input.hold = false;
 });
 window.addEventListener('pointercancel', () => {
   input.pointer = false;
@@ -592,7 +636,7 @@ function applyAct(act, instant = false) {
 
 audio.onBar = (bar, act) => {
   if (act === 'winter' && bar % 2 === 0) buzz([40, 120, 40]);
-  if (bar === 2) ui.hint(coarse ? 'drag to guide · tap ⚡ to roll & zap field' : 'move to guide · press E or Shift to roll & zap field', 6500);
+  if (bar === 2) ui.hint(coarse ? 'drag to guide · tap 💫 or ✨' : 'left click: shine field · right click: spin · space: soar', 7500);
   if (bar === 69) ui.hint('you can let go now', 5000);
   if (bar >= TOTAL_BARS - 1 && !finished) finished = true;
 };
@@ -681,6 +725,7 @@ resize();
 async function begin() {
   if (started) return;
   started = true;
+  document.body.classList.add('in-game');
   title.classList.add('hidden');
   try {
     await audio.start();
@@ -765,6 +810,7 @@ function frame() {
   const wantY = handsOff ? 0.55 : input.ty;
 
   let targetY = wantY * 4;
+  if (input.hold) targetY += 1.8;
   if (winter) targetY -= input.hold ? 0.2 : 2.2;
   lantern.position.x += (wantX * spread * 0.5 - lantern.position.x) * Math.min(1, dt * 3.2);
   lantern.position.y += (targetY - lantern.position.y) * Math.min(1, dt * (winter ? 1.4 : 3.2));
@@ -789,31 +835,55 @@ function frame() {
   flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker * comboGlowMult);
   flameCore.scale.setScalar(1 + Math.min(combo, 8) * 0.06);
 
-  const warmthActive = winter && input.hold;
+  const warmthActive = (winter || input.hold) && input.hold;
   warmthAura.scale.setScalar(warmthActive ? 2.5 + Math.sin(t * 3.5) * 0.15 : 0.001);
   warmthAuraMat.opacity += ((warmthActive ? 0.22 : 0) - warmthAuraMat.opacity) * Math.min(1, dt * 5.0);
 
-  // Ability: Rolling lantern & zapping the light up field below
-  if (rollState.cooldown > 0) rollState.cooldown = Math.max(0, rollState.cooldown - dt);
+  // Abilities: Spin (Right Click / E / R) & Shine Field (Left Click / F / Shift)
+  if (spinState.cooldown > 0) spinState.cooldown = Math.max(0, spinState.cooldown - dt);
+  if (shineState.cooldown > 0) shineState.cooldown = Math.max(0, shineState.cooldown - dt);
 
   let rollRotZ = 0;
   let rollRotX = 0;
-  if (rollState.active) {
-    rollState.timer += dt;
-    const p = Math.min(1, rollState.timer / rollState.duration);
+  if (spinState.active) {
+    spinState.timer += dt;
+    const p = Math.min(1, spinState.timer / spinState.duration);
     const eased = 0.5 - 0.5 * Math.cos(p * Math.PI);
 
     rollRotX = -Math.sin(p * Math.PI) * (reducedMotion ? 0.12 : 0.35);
     const rollDir = input.tx >= 0 ? -1 : 1;
     rollRotZ = reducedMotion ? 0 : rollDir * eased * Math.PI * 2;
 
+    if (Math.random() < 0.45) {
+      sparks.burst(lantern.position, 0xffe6a0, 3, 2.5, 0.8, 0.3);
+    }
+
+    // Aerodynamic barrel roll pulls in orbs in flight
+    for (const o of orbs) {
+      if (!o.active) continue;
+      const d = o.mesh.position.distanceTo(lantern.position);
+      if (d < 6.5) {
+        o.mesh.position.lerp(lantern.position, Math.min(1, dt * 7.5));
+      }
+    }
+
+    if (p >= 1) {
+      spinState.active = false;
+    }
+  }
+
+  if (shineState.active) {
+    shineState.timer += dt;
+    const p = Math.min(1, shineState.timer / shineState.duration);
+    const eased = 0.5 - 0.5 * Math.cos(p * Math.PI);
+
     const gx = lantern.position.x;
     const gz = lantern.position.z;
     const gy = GROUND_Y + groundH(gx, gz);
     const beamH = Math.max(0.1, lantern.position.y - gy);
 
-    const fieldRadius = 12.0;
-    const ringScale = 0.8 + eased * (fieldRadius * 0.9);
+    const fieldRadius = 14.0;
+    const ringScale = 0.8 + eased * (fieldRadius * 0.95);
     ringMesh.visible = true;
     ringMesh.position.set(gx, gy + 0.06, gz);
     ringMesh.scale.set(ringScale, 1, ringScale);
@@ -821,11 +891,11 @@ function frame() {
 
     beamMesh.visible = true;
     beamMesh.position.set(gx, lantern.position.y, gz);
-    beamMesh.scale.set(0.6 + Math.sin(p * Math.PI) * 0.4, beamH, 0.6 + Math.sin(p * Math.PI) * 0.4);
-    beamMat.opacity = Math.sin(p * Math.PI) * 0.75;
+    beamMesh.scale.set(0.7 + Math.sin(p * Math.PI) * 0.5, beamH, 0.7 + Math.sin(p * Math.PI) * 0.5);
+    beamMat.opacity = Math.sin(p * Math.PI) * 0.8;
 
     bloomFieldLight.position.set(gx, gy + 0.8, gz);
-    bloomFieldLight.intensity = Math.sin(p * Math.PI) * 26;
+    bloomFieldLight.intensity = Math.sin(p * Math.PI) * 32;
 
     // Resonant attraction for nearby orbs in the field below
     for (const o of orbs) {
@@ -838,7 +908,7 @@ function frame() {
     }
 
     if (p >= 1) {
-      rollState.active = false;
+      shineState.active = false;
       beamMesh.visible = false;
       ringMesh.visible = false;
       bloomFieldLight.intensity = 0;
@@ -881,7 +951,7 @@ function frame() {
   sunLight.target.position.set(camera.position.x, -9, camera.position.z - 40);
   sunLight.target.updateMatrixWorld();
 
-  world.update(dt, t, reduce, lantern.position, input.hold && winter);
+  world.update(dt, t, reduce, lantern.position, input.hold && winter, stars, stars >= 12);
 
   // Micro-verb: Dawn window candles
   if (currentAct === 'dawn') {
@@ -1039,6 +1109,7 @@ function frame() {
 
   if (started && !ended && bar >= TOTAL_BARS + 1.5) {
     ended = true;
+    document.body.classList.remove('in-game');
     markJourneyCompleted();
     const best = saveBest(collected, stars, level);
     ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1], best, isTwilight);

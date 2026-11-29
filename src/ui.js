@@ -25,6 +25,8 @@ export function createUI({
   onSetMusicVolume,
   onSetVoiceVolume,
   onToggleReducedMotion,
+  onTriggerShine,
+  onTriggerSpin,
   onTriggerZap,
   initialSettings = {},
 }) {
@@ -67,9 +69,9 @@ export function createUI({
 
   muteBtn.addEventListener('click', () => onToggleMute && onToggleMute());
 
-  const zapBtn = make('button', {
-    position: 'fixed', bottom: 'calc(20px + env(safe-area-inset-bottom))', right: 'calc(18px + env(safe-area-inset-right))',
-    width: '58px', height: '58px', borderRadius: '50%',
+  const shineBtn = make('button', {
+    position: 'fixed', bottom: 'calc(20px + env(safe-area-inset-bottom))', right: 'calc(80px + env(safe-area-inset-right))',
+    width: '54px', height: '54px', borderRadius: '50%',
     border: '1px solid rgba(255,210,122,0.6)',
     background: 'radial-gradient(circle at 35% 35%, rgba(255,180,80,0.45), rgba(18,14,28,0.85))',
     boxShadow: '0 0 16px rgba(255,160,60,0.35), inset 0 0 10px rgba(255,230,180,0.2)',
@@ -78,11 +80,31 @@ export function createUI({
     opacity: '0', pointerEvents: 'none', transition: 'opacity 1.2s ease, transform 0.15s ease, filter 0.3s ease',
     zIndex: '20', touchAction: 'manipulation',
   });
-  zapBtn.setAttribute('aria-label', 'Roll & zap field');
-  zapBtn.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffe6b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="rgba(255,200,100,0.55)"/></svg>';
-  zapBtn.addEventListener('pointerdown', (e) => {
+  shineBtn.className = 'interactive';
+  shineBtn.setAttribute('aria-label', 'Shine bottom field (Left click / F)');
+  shineBtn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffe6b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4" fill="rgba(255,200,100,0.6)"/><line x1="12" y1="13" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>';
+  shineBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
-    onTriggerZap && onTriggerZap();
+    onTriggerShine && onTriggerShine();
+  });
+
+  const spinBtn = make('button', {
+    position: 'fixed', bottom: 'calc(20px + env(safe-area-inset-bottom))', right: 'calc(18px + env(safe-area-inset-right))',
+    width: '54px', height: '54px', borderRadius: '50%',
+    border: '1px solid rgba(255,210,122,0.6)',
+    background: 'radial-gradient(circle at 35% 35%, rgba(255,180,80,0.45), rgba(18,14,28,0.85))',
+    boxShadow: '0 0 16px rgba(255,160,60,0.35), inset 0 0 10px rgba(255,230,180,0.2)',
+    backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
+    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0',
+    opacity: '0', pointerEvents: 'none', transition: 'opacity 1.2s ease, transform 0.15s ease, filter 0.3s ease',
+    zIndex: '20', touchAction: 'manipulation',
+  });
+  spinBtn.className = 'interactive';
+  spinBtn.setAttribute('aria-label', 'Spin lantern (Right click / E)');
+  spinBtn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffe6b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>';
+  spinBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    onTriggerSpin && onTriggerSpin();
   });
 
   const settingsEl = make('div', overlay({
@@ -281,6 +303,31 @@ export function createUI({
     position: 'fixed', left: '0', right: '0', top: '34vh', textAlign: 'center', fontFamily: SANS, fontSize: '0.7rem', letterSpacing: '0.3em',
     textTransform: 'uppercase', color: CREAM, opacity: '0', transition: 'opacity 0.5s ease', pointerEvents: 'none', zIndex: '16',
   });
+
+  const bottomLightRow = make('div', {
+    position: 'fixed', bottom: 'calc(24px + env(safe-area-inset-bottom))', left: '0', right: '0', display: 'flex', flexDirection: 'column', alignItems: 'center',
+    gap: '6px', opacity: '0', transition: 'opacity 2.5s ease', pointerEvents: 'none', zIndex: '15',
+  });
+  bottomLightRow.id = 'bottomLightRow';
+  const bottomLabel = document.createElement('div');
+  Object.assign(bottomLabel.style, {
+    fontFamily: SANS, fontSize: '0.62rem', letterSpacing: '0.3em', textTransform: 'uppercase',
+    color: '#ffd9a0', textShadow: '0 0 12px rgba(255,180,80,0.85)',
+  });
+  bottomLabel.textContent = '✦ the meadow awakens in light ✦';
+  const bottomDots = document.createElement('div');
+  Object.assign(bottomDots.style, { display: 'flex', gap: 'clamp(6px, 1.3vw, 14px)' });
+  const bDots = [];
+  for (let i = 0; i < 12; i++) {
+    const d = document.createElement('div');
+    Object.assign(d.style, {
+      width: 'clamp(6px, 1.1vw, 11px)', height: 'clamp(6px, 1.1vw, 11px)', borderRadius: '50%', background: 'rgba(255,230,184,0.18)',
+      transition: 'background 1.5s ease, box-shadow 1.5s ease, transform 1s ease',
+    });
+    bDots.push(d);
+    bottomDots.appendChild(d);
+  }
+  bottomLightRow.append(bottomLabel, bottomDots);
   let bannerTimer = 0;
   let favTimer = 0;
   let whisperTimer = 0;
@@ -356,16 +403,40 @@ export function createUI({
     showControls() {
       controls.style.opacity = '1';
       controls.style.pointerEvents = 'auto';
-      zapBtn.style.opacity = '1';
-      zapBtn.style.pointerEvents = 'auto';
+      shineBtn.style.opacity = '1';
+      shineBtn.style.pointerEvents = 'auto';
+      spinBtn.style.opacity = '1';
+      spinBtn.style.pointerEvents = 'auto';
+    },
+    setShineCooldown(duration) {
+      shineBtn.style.filter = 'grayscale(0.8) opacity(0.35)';
+      shineBtn.style.transform = 'scale(0.92)';
+      setTimeout(() => {
+        shineBtn.style.filter = 'none';
+        shineBtn.style.transform = 'scale(1)';
+      }, Math.max(100, duration * 1000 - 50));
+    },
+    setSpinCooldown(duration) {
+      spinBtn.style.filter = 'grayscale(0.8) opacity(0.35)';
+      spinBtn.style.transform = 'scale(0.92)';
+      setTimeout(() => {
+        spinBtn.style.filter = 'none';
+        spinBtn.style.transform = 'scale(1)';
+      }, Math.max(100, duration * 1000 - 50));
     },
     setZapCooldown(duration) {
-      zapBtn.style.filter = 'grayscale(0.8) opacity(0.35)';
-      zapBtn.style.transform = 'scale(0.92)';
-      setTimeout(() => {
-        zapBtn.style.filter = 'none';
-        zapBtn.style.transform = 'scale(1)';
-      }, Math.max(100, duration * 1000 - 50));
+      this.setShineCooldown(duration);
+      this.setSpinCooldown(duration);
+    },
+    fillBottomLights() {
+      bottomLightRow.style.opacity = '1';
+      bDots.forEach((d, i) => {
+        setTimeout(() => {
+          d.style.background = '#ffe8c2';
+          d.style.boxShadow = '0 0 14px 3px rgba(255,190,90,0.95)';
+          d.style.transform = 'scale(1.25)';
+        }, i * 85);
+      });
     },
     setMuted(m) {
       muteBtn.textContent = m ? 'sound off' : 'sound on';
@@ -419,13 +490,17 @@ export function createUI({
       legend.style.opacity = '0';
       starRow.style.opacity = '0';
       starRow.style.display = 'none';
+      bottomLightRow.style.opacity = '0';
+      bottomLightRow.style.display = 'none';
       perfEl.style.display = 'none';
       endEl.style.opacity = '1';
       endEl.style.pointerEvents = 'auto';
       controls.style.opacity = '0';
       controls.style.pointerEvents = 'none';
-      zapBtn.style.opacity = '0';
-      zapBtn.style.pointerEvents = 'none';
+      shineBtn.style.opacity = '0';
+      shineBtn.style.pointerEvents = 'none';
+      spinBtn.style.opacity = '0';
+      spinBtn.style.pointerEvents = 'none';
     },
     pulseReplayStar(idx) {
       const i = idx % 12;
