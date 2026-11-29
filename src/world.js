@@ -847,7 +847,9 @@ export function createWorld(scene, camera, opts = {}) {
       `#include <color_fragment>
       float dL = length(vPondWorld - uLanternPos.xz);
       vec3 reflectGlow = vec3(1.0, 0.78, 0.42) * exp(-dL * dL * 0.14) * 0.9 * uLanternLight;
-      diffuseColor.rgb += reflectGlow;`
+      float skimRipple = sin(dL * 6.5 - uTime * 6.8) * 0.5 + 0.5;
+      vec3 rippleCol = vec3(0.55, 0.88, 1.0) * skimRipple * exp(-dL * 0.38) * 0.55 * uLanternLight;
+      diffuseColor.rgb += reflectGlow + rippleCol;`
     );
   };
   const pond = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.2, 28), pondMat);
@@ -1870,8 +1872,12 @@ export function createWorld(scene, camera, opts = {}) {
     const isRelease = curAct === 'release';
 
     let tgtR = 1.0, tgtG = 0.92, tgtB = 0.65, tgtSize = 0.15;
-    if (isAutumn) {
-      tgtR = 0.94; tgtG = 0.48; tgtB = 0.16; tgtSize = 0.22;
+    if (curAct === 'dawn') {
+      tgtR = 1.0; tgtG = 0.82; tgtB = 0.88; tgtSize = 0.17;
+    } else if (curAct === 'play') {
+      tgtR = 0.68; tgtG = 0.96; tgtB = 0.74; tgtSize = 0.15;
+    } else if (isAutumn) {
+      tgtR = 0.95; tgtG = 0.46; tgtB = 0.18; tgtSize = 0.22;
     } else if (isWinter) {
       tgtR = 0.88; tgtG = 0.94; tgtB = 1.0; tgtSize = 0.18;
     } else if (isRelease) {
@@ -1889,8 +1895,13 @@ export function createWorld(scene, camera, opts = {}) {
       const spd = weatherSpeed[i];
       const ph = weatherPhase[i];
 
-      // Horizontal wobble with wind
-      pArr[i3] += Math.sin(t * 1.8 + ph) * dt * (0.8 + cur.wind * 0.4);
+      // Horizontal wobble with wind and aerodynamic leaf fluttering
+      if (isAutumn) {
+        pArr[i3] += Math.sin(t * 3.2 + ph) * dt * (1.1 + cur.wind * 0.6);
+        pArr[i3 + 2] += Math.cos(t * 2.8 + ph) * dt * 0.45;
+      } else {
+        pArr[i3] += Math.sin(t * 1.8 + ph) * dt * (0.8 + cur.wind * 0.4);
+      }
 
       // Vertical drift
       if (isAutumn || isWinter) {
