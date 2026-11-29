@@ -356,12 +356,18 @@ export function createUI({
         'Act: ' + act + ' &middot; bar ' + bar.toFixed(1) + '<br/>' +
         'Notes: ' + stars + '/12 &middot; ' + levelName;
     },
-    showEnd(count, stars, level, name, best = null) {
+    showEnd(count, stars, level, name, best = null, isTwilight = false) {
       let text = (count === 1 ? 'you carried 1 light home' : 'you carried ' + count + ' lights home') + '<br/>' +
         stars + ' of twelve notes gathered by your hand<br/>' +
         'the world became: ' + name;
       if (best) {
         text += '<br/><span style="opacity:0.6;font-size:0.7rem;letter-spacing:0.18em">personal best &middot; ' + best.stars + ' notes &middot; ' + best.count + ' lights</span>';
+      }
+      if (isTwilight) {
+        text += '<br/><span style="color:#a5f3fc;font-size:0.75rem;letter-spacing:0.25em;display:inline-block;margin-top:0.4em">✦ TWILIGHT VOYAGE COMPLETED ✦</span>';
+        restartBtn.textContent = 'carry her flame again';
+      } else {
+        restartBtn.textContent = 'embark on twilight voyage';
       }
       endCount.innerHTML = text;
       legend.style.opacity = '0';

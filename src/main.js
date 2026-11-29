@@ -12,6 +12,30 @@ const coarse = window.matchMedia('(pointer: coarse)').matches;
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const debug = new URLSearchParams(location.search).has('debug');
 
+const COMPLETED_KEY = 'ember_completed_journey';
+function isJourneyCompleted() {
+  try {
+    const p = new URLSearchParams(location.search);
+    if (p.has('secondJourney') || p.has('twilight')) return true;
+    return localStorage.getItem(COMPLETED_KEY) === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+function markJourneyCompleted() {
+  try {
+    localStorage.setItem(COMPLETED_KEY, 'true');
+  } catch (e) {}
+}
+const isTwilight = isJourneyCompleted();
+
+if (isTwilight && title) {
+  const purpose = title.querySelector('.purpose');
+  if (purpose) {
+    purpose.innerHTML = '<span style="color:#a5f3fc;letter-spacing:0.18em;font-size:1.05em;display:block;margin-bottom:0.3em">✦ Twilight Voyage ✦</span>Her second journey through shimmering aurora and altered constellations.<br/>Carry her flame once more into the quiet heavens.';
+  }
+}
+
 const qOverride = parseFloat(new URLSearchParams(location.search).get('q'));
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
 const maxRatio = coarse ? 2.25 : 3;
@@ -136,7 +160,46 @@ scene.add(ringMesh);
 const bloomFieldLight = new THREE.PointLight(0xffb040, 0, 24, 2);
 scene.add(bloomFieldLight);
 
-const world = createWorld(scene, camera, { coarse });
+// Soft trailing ribbon projected by lantern's flame as combo ascends
+const RIBBON_SEGS = 52;
+const ribbonIndices = [];
+for (let i = 0; i < RIBBON_SEGS - 1; i++) {
+  const a = i * 2;
+  const b = i * 2 + 1;
+  const c = (i + 1) * 2;
+  const d = (i + 1) * 2 + 1;
+  ribbonIndices.push(a, b, c, b, d, c);
+}
+const ribbonGeo = new THREE.BufferGeometry();
+const ribbonPos = new Float32Array(RIBBON_SEGS * 2 * 3);
+const ribbonCol = new Float32Array(RIBBON_SEGS * 2 * 3);
+ribbonGeo.setAttribute('position', new THREE.BufferAttribute(ribbonPos, 3));
+ribbonGeo.setAttribute('color', new THREE.BufferAttribute(ribbonCol, 3));
+ribbonGeo.setIndex(ribbonIndices);
+const ribbonMat = new THREE.MeshBasicMaterial({
+  vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+ribbonMesh.frustumCulled = false;
+scene.add(ribbonMesh);
+
+// Starfield spiral trailing the lantern as combo ascends
+const SPIRAL_STARS = 76;
+const spiralGeo = new THREE.BufferGeometry();
+const spiralPos = new Float32Array(SPIRAL_STARS * 3);
+const spiralCol = new Float32Array(SPIRAL_STARS * 3);
+spiralGeo.setAttribute('position', new THREE.BufferAttribute(spiralPos, 3));
+spiralGeo.setAttribute('color', new THREE.BufferAttribute(spiralCol, 3));
+const spiralMat = new THREE.PointsMaterial({
+  size: 0.16, map: dotTexture(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+const spiralMesh = new THREE.Points(spiralGeo, spiralMat);
+spiralMesh.frustumCulled = false;
+scene.add(spiralMesh);
+
+const trailHistory = [];
+
+const world = createWorld(scene, camera, { coarse, isTwilight });
 const sparks = createSparks(scene, 700);
 
 const ACTS = {
@@ -482,6 +545,7 @@ const tmpV = new THREE.Vector3();
 
 function updateFlow() {
   if (currentAct === 'play') audio.targets.strings = Math.min(0.6, combo * 0.07);
+  audio.setCombo(combo);
 }
 
 function applyAct(act, instant = false) {
@@ -542,11 +606,17 @@ function collect(o) {
   const kind = o.kind;
   audio.playNote(o.degree);
   sparks.burst(o.mesh.position, LIGHT[kind].col, o.fav ? 26 : 12, 2.4, 1.1);
+  if (isTwilight) {
+    sparks.burst(o.mesh.position, 0xa5f3fc, 8, 3.2, 1.3);
+  }
   buzz(o.fav ? [18, 40, 30] : 18);
   collected++;
   actOrbs++;
   combo++;
   comboTimer = 3;
+  if (combo >= 3) {
+    sparks.burst(lantern.position, isTwilight ? 0xa5f3fc : 0xffe29a, Math.min(18, 4 + combo * 2), 2.2, 0.8, 0.4);
+  }
   const mult = 1 + Math.min(combo, 10) * 0.1;
   const base = currentAct === 'release' ? 20 : o.fav ? 30 : 10;
   addXp(Math.round(base * mult));
@@ -594,6 +664,9 @@ async function begin() {
   }
   ui.showControls();
   applyAct('dawn', true);
+  if (isTwilight) {
+    ui.hint('twilight voyage · the constellations remember your flame', 6500);
+  }
   loadVoices();
 }
 title.addEventListener('pointerdown', begin);
@@ -680,12 +753,16 @@ function frame() {
   flameSize += (size - flameSize) * Math.min(1, dt * 1.2);
 
   const flicker = 1 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.025;
+  const comboHarmonic = combo >= 3 ? 1 + Math.sin(t * 4.2) * (0.05 * Math.min(combo, 8) / 8) : 1;
+  const comboGlowMult = 1 + Math.min(combo, 10) * 0.08;
   flame.position.copy(lantern.position);
-  flame.intensity = 18 * flameSize * flicker;
+  flame.intensity = (18 + Math.min(combo, 10) * 1.5) * flameSize * flicker * comboHarmonic;
   groundSpot.intensity = 3.8 * flameSize * flicker;
   lantern.scale.setScalar(0.7 + flameSize * 0.3);
-  paperMat.emissiveIntensity = 1.15 * flameSize * flicker;
-  flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker);
+  paperMat.emissiveIntensity = (1.15 + Math.min(combo, 10) * 0.12) * flameSize * flicker * comboHarmonic;
+  flameGlow.scale.setScalar(1.3 * comboGlowMult * comboHarmonic);
+  flameGlow.material.opacity = Math.min(1, 0.55 * flameSize * flicker * comboGlowMult);
+  flameCore.scale.setScalar(1 + Math.min(combo, 8) * 0.06);
 
   // Ability: Rolling lantern & zapping the light up field below
   if (rollState.cooldown > 0) rollState.cooldown = Math.max(0, rollState.cooldown - dt);
@@ -825,6 +902,71 @@ function frame() {
   }
   sparks.update(dt);
 
+  // Dynamic Trailing Ribbon & Starfield Spiral projected by the lantern's flame
+  trailHistory.unshift({ x: lantern.position.x, y: lantern.position.y, z: lantern.position.z });
+  if (trailHistory.length > RIBBON_SEGS) trailHistory.pop();
+
+  const activeRibbon = combo > 0 ? Math.min(trailHistory.length, Math.floor(6 + combo * 4.2)) : 0;
+  for (let i = 0; i < RIBBON_SEGS; i++) {
+    const idx2 = i * 2;
+    if (i < activeRibbon && trailHistory[i]) {
+      const p = trailHistory[i];
+      const segT = i / activeRibbon;
+      const width = (0.09 + Math.min(combo, 12) * 0.038) * (1.0 - segT * 0.72) * (1.0 + 0.18 * Math.sin(t * 6.0 - i * 0.45));
+      const undulateY = Math.sin(t * 4.5 - i * 0.35) * (0.015 + combo * 0.005);
+
+      ribbonPos[idx2 * 3] = p.x - width;
+      ribbonPos[idx2 * 3 + 1] = p.y + undulateY;
+      ribbonPos[idx2 * 3 + 2] = p.z;
+
+      ribbonPos[(idx2 + 1) * 3] = p.x + width;
+      ribbonPos[(idx2 + 1) * 3 + 1] = p.y - undulateY * 0.5;
+      ribbonPos[(idx2 + 1) * 3 + 2] = p.z;
+
+      const fade = (1.0 - segT) * Math.min(1.0, (combo / 3.0) * 0.88);
+      const r = isTwilight ? 0.22 + (1.0 - segT) * 0.7 : 1.0;
+      const g = isTwilight ? 0.95 - segT * 0.4 : 0.7 + (1.0 - segT) * 0.25;
+      const b = isTwilight ? 0.72 + segT * 0.28 : 0.35 + segT * 0.65;
+
+      ribbonCol[idx2 * 3] = r * fade;
+      ribbonCol[idx2 * 3 + 1] = g * fade;
+      ribbonCol[idx2 * 3 + 2] = b * fade;
+      ribbonCol[(idx2 + 1) * 3] = r * fade;
+      ribbonCol[(idx2 + 1) * 3 + 1] = g * fade;
+      ribbonCol[(idx2 + 1) * 3 + 2] = b * fade;
+    } else {
+      ribbonCol[idx2 * 3] = ribbonCol[idx2 * 3 + 1] = ribbonCol[idx2 * 3 + 2] = 0;
+      ribbonCol[(idx2 + 1) * 3] = ribbonCol[(idx2 + 1) * 3 + 1] = ribbonCol[(idx2 + 1) * 3 + 2] = 0;
+    }
+  }
+  ribbonGeo.attributes.position.needsUpdate = true;
+  ribbonGeo.attributes.color.needsUpdate = true;
+
+  const activeSpiral = combo > 0;
+  const maxSpiral = Math.min(SPIRAL_STARS, Math.floor(10 + combo * 6.5));
+  for (let j = 0; j < SPIRAL_STARS; j++) {
+    if (activeSpiral && j < maxSpiral) {
+      const seg = Math.min(trailHistory.length - 1, Math.floor(j * 0.65));
+      const ref = trailHistory[seg] || lantern.position;
+      const angle = t * 4.2 + j * 0.42;
+      const r = (0.22 + Math.min(combo, 12) * 0.08) * (0.45 + 0.55 * Math.sin(j * 0.2 + t * 2.0));
+      spiralPos[j * 3] = ref.x + Math.cos(angle) * r;
+      spiralPos[j * 3 + 1] = ref.y + Math.sin(angle) * r;
+      spiralPos[j * 3 + 2] = ref.z + j * 0.04;
+
+      const twinkle = 0.5 + 0.5 * Math.sin(t * 8.0 + j * 1.7);
+      const intensity = Math.min(1.0, combo / 4.5) * twinkle * (1.0 - j / SPIRAL_STARS);
+
+      spiralCol[j * 3] = (isTwilight ? 0.35 : 1.0) * intensity;
+      spiralCol[j * 3 + 1] = (isTwilight ? 0.96 : 0.88) * intensity;
+      spiralCol[j * 3 + 2] = (isTwilight ? 0.92 : 0.52) * intensity;
+    } else {
+      spiralCol[j * 3] = spiralCol[j * 3 + 1] = spiralCol[j * 3 + 2] = 0;
+    }
+  }
+  spiralGeo.attributes.position.needsUpdate = true;
+  spiralGeo.attributes.color.needsUpdate = true;
+
   if (comboTimer > 0) {
     comboTimer -= dt;
     if (comboTimer <= 0) {
@@ -850,8 +992,9 @@ function frame() {
 
   if (started && !ended && bar >= TOTAL_BARS + 1.5) {
     ended = true;
+    markJourneyCompleted();
     const best = saveBest(collected, stars, level);
-    ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1], best);
+    ui.showEnd(collected, stars, level, LEVEL_NAME[level - 1], best, isTwilight);
   }
 
   const pos = motes.geometry.attributes.position;
@@ -925,5 +1068,9 @@ if (debug) {
     lantern,
     triggerRollZap,
     get rollState() { return rollState; },
+    get combo() { return combo; },
+    setCombo(c) { combo = c; updateFlow(); },
+    get isTwilight() { return isTwilight; },
+    markJourneyCompleted,
   };
 }

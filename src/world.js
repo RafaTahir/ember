@@ -116,16 +116,184 @@ function bladeGeometry() {
   return g;
 }
 
+function createWildflowerGeometry() {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const parts = [];
+
+  function addQuad(p0, p1, p2, p3, norm, uv0, uv1, uv2, uv3, part) {
+    positions.push(...p0, ...p1, ...p2);
+    normals.push(...norm, ...norm, ...norm);
+    uvs.push(...uv0, ...uv1, ...uv2);
+    parts.push(part, part, part);
+
+    positions.push(...p0, ...p2, ...p3);
+    normals.push(...norm, ...norm, ...norm);
+    uvs.push(...uv0, ...uv2, ...uv3);
+    parts.push(part, part, part);
+  }
+
+  function addTri(p0, p1, p2, n0, n1, n2, uv0, uv1, uv2, part) {
+    positions.push(...p0, ...p1, ...p2);
+    normals.push(...n0, ...n1, ...n2);
+    uvs.push(...uv0, ...uv1, ...uv2);
+    parts.push(part, part, part);
+  }
+
+  // --- PART 0: STEM ---
+  // Slender tapered stem with 3 height segments (y: 0 -> 0.22 -> 0.45)
+  const stemY = [0, 0.22, 0.45];
+  const stemW = [0.022, 0.016, 0.011];
+  for (let s = 0; s < 2; s++) {
+    const y0 = stemY[s], y1 = stemY[s + 1];
+    const w0 = stemW[s], w1 = stemW[s + 1];
+    const v0 = y0 / 0.45, v1 = y1 / 0.45;
+    addQuad([-w0, y0, 0], [w0, y0, 0], [w1, y1, 0], [-w1, y1, 0], [0, 0, 1], [0, v0], [1, v0], [1, v1], [0, v1], 0.0);
+    addQuad([w0, y0, 0], [-w0, y0, 0], [-w1, y1, 0], [w1, y1, 0], [0, 0, -1], [1, v0], [0, v0], [0, v1], [1, v1], 0.0);
+    addQuad([0, y0, -w0], [0, y0, w0], [0, y1, w1], [0, y1, -w1], [1, 0, 0], [0, v0], [1, v0], [1, v1], [0, v1], 0.0);
+    addQuad([0, y0, w0], [0, y0, -w0], [0, y1, -w1], [0, y1, w1], [-1, 0, 0], [1, v0], [0, v0], [0, v1], [1, v1], 0.0);
+  }
+
+  // --- PART 1: BLOSSOM PETALS / LEAF FLAKES ---
+  // 5 radiating sculpted petals curved slightly upward from blossom head at y = 0.45
+  const PETAL_COUNT = 5;
+  const petalBaseY = 0.45;
+  const petalLen = 0.18;
+  const petalWidthAngle = 0.26;
+  for (let i = 0; i < PETAL_COUNT; i++) {
+    const ang = i * (Math.PI * 2 / PETAL_COUNT);
+    const angL = ang - petalWidthAngle;
+    const angR = ang + petalWidthAngle;
+
+    const pBase = [0, petalBaseY, 0];
+    const pMidL = [Math.sin(angL) * petalLen * 0.58, petalBaseY + 0.035, Math.cos(angL) * petalLen * 0.58];
+    const pMidR = [Math.sin(angR) * petalLen * 0.58, petalBaseY + 0.035, Math.cos(angR) * petalLen * 0.58];
+    const pTip  = [Math.sin(ang) * petalLen, petalBaseY + 0.065, Math.cos(ang) * petalLen];
+
+    const upNorm = [0, 0.94, 0.34];
+    addTri(pBase, pMidL, pTip, upNorm, upNorm, upNorm, [0.5, 0], [0, 0.6], [0.5, 1], 1.0);
+    addTri(pBase, pTip, pMidR, upNorm, upNorm, upNorm, [0.5, 0], [0.5, 1], [1, 0.6], 1.0);
+
+    const downNorm = [0, -0.94, -0.34];
+    addTri(pBase, pTip, pMidL, downNorm, downNorm, downNorm, [0.5, 0], [0.5, 1], [0, 0.6], 1.0);
+    addTri(pBase, pMidR, pTip, downNorm, downNorm, downNorm, [0.5, 0], [1, 0.6], [0.5, 1], 1.0);
+  }
+
+  // --- PART 2: BLOSSOM CENTER DISC / DEW DROP / CRYSTAL CORE ---
+  // Faceted 8-face octahedron at (0, 0.46, 0)
+  const coreY = 0.46;
+  const coreR = 0.044;
+  const coreH = 0.048;
+  const apexTop = [0, coreY + coreH, 0];
+  const apexBtm = [0, coreY - coreH * 0.6, 0];
+  const ring = [
+    [coreR, coreY, 0],
+    [0, coreY, coreR],
+    [-coreR, coreY, 0],
+    [0, coreY, -coreR],
+  ];
+  for (let j = 0; j < 4; j++) {
+    const next = (j + 1) % 4;
+    const nt = [ring[j][0] + ring[next][0], coreH, ring[j][2] + ring[next][2]];
+    const lenT = Math.hypot(...nt);
+    const nTop = nt.map((c) => c / lenT);
+    addTri(apexTop, ring[j], ring[next], nTop, nTop, nTop, [0.5, 1], [0, 0.5], [1, 0.5], 2.0);
+
+    const nb = [ring[j][0] + ring[next][0], -coreH, ring[j][2] + ring[next][2]];
+    const lenB = Math.hypot(...nb);
+    const nBtm = nb.map((c) => c / lenB);
+    addTri(apexBtm, ring[next], ring[j], nBtm, nBtm, nBtm, [0.5, 0], [1, 0.5], [0, 0.5], 2.0);
+  }
+
+  // --- PART 3: ACCENT LEAF / WING BLADE ---
+  // Stylized curved leaf branching from stem at y = 0.16
+  const leafBase = [0, 0.16, 0];
+  const leafTip = [0.15, 0.22, 0.04];
+  const leafL = [0.07, 0.20, -0.035];
+  const leafR = [0.08, 0.19, 0.07];
+  const leafNorm = [0, 0.85, 0.52];
+  addTri(leafBase, leafL, leafTip, leafNorm, leafNorm, leafNorm, [0.5, 0], [0, 0.6], [0.5, 1], 3.0);
+  addTri(leafBase, leafTip, leafR, leafNorm, leafNorm, leafNorm, [0.5, 0], [0.5, 1], [1, 0.6], 3.0);
+  const leafBackNorm = [0, -0.85, -0.52];
+  addTri(leafBase, leafTip, leafL, leafBackNorm, leafBackNorm, leafBackNorm, [0.5, 0], [0.5, 1], [0, 0.6], 3.0);
+  addTri(leafBase, leafR, leafTip, leafBackNorm, leafBackNorm, leafBackNorm, [0.5, 0], [1, 0.6], [0.5, 1], 3.0);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aPart', new THREE.Float32BufferAttribute(parts, 1));
+  return geo;
+}
+
+const SEASON_CONFIG = {
+  dawn: {
+    actIndex: 0.0,
+    stemColor: new THREE.Color(0x385c44),   // soft morning dew green
+    centerColor: new THREE.Color(0xd0e6ff), // glistening dew bead
+    colors: [
+      0x6ea0e4, 0x82b2f2, 0x5a88cf, 0x9bc3fa, 0x73a2e2, // small blue forget-me-not petals
+      0xfffef6, 0xfbf4e2, 0xfff9ec, 0xf4eddc, 0xfff6e4, // delicate cream & ivory petals
+    ],
+  },
+  play: {
+    actIndex: 1.0,
+    stemColor: new THREE.Color(0x388226),   // lush vibrant meadow green
+    centerColor: new THREE.Color(0xffbf10), // bright sunny golden center disc
+    colors: [
+      0xffffff, 0xfdfdf7, 0xf6f9ff, 0xfdfdf8, // pure white meadow daisies
+      0xffce00, 0xffd918, 0xffb800, 0xffe234, // vibrant golden buttercups
+    ],
+  },
+  autumn: {
+    actIndex: 2.0,
+    stemColor: new THREE.Color(0x76542c),   // dried golden straw stalk
+    centerColor: new THREE.Color(0x382012), // dark dried seed pod capsule
+    colors: [
+      0xb8783d, 0x9c5e26, 0xcfa055, 0x854e22, // rustling dry seed pods
+      0xd83814, 0xe8641a, 0xf29624, 0xba2412, 0xc84e1c, 0x982010, // fallen maple leaves (scarlet, flame orange, amber, crimson)
+    ],
+  },
+  winter: {
+    actIndex: 3.0,
+    stemColor: new THREE.Color(0x759bc4),   // frosted ice needle stalk
+    centerColor: new THREE.Color(0xe0f2ff), // crystalline diamond core
+    colors: [
+      0xe2f5ff, 0xb8e2ff, 0x90d2fc, 0xffffff, 0xc6e8ff, 0x76baff, // crystalline frost shards & ice blossoms
+    ],
+  },
+  release: {
+    actIndex: 4.0,
+    stemColor: new THREE.Color(0x56443c),   // tender spring twig shoot
+    centerColor: new THREE.Color(0xf2588c), // deep magenta-rose stamen core
+    colors: [
+      0xffb2cb, 0xffc8dc, 0xff9ebd, 0xffdbe8, 0xfff0f5, 0xf484ab, // drifting sakura & cherry blossom petals
+    ],
+  },
+};
+
 export function createWorld(scene, camera, opts = {}) {
   const coarse = !!opts.coarse;
+  const isTwilight = !!opts.isTwilight;
+
+  const TWILIGHT_PALETTE = {
+    dawn:    { top: 0x140e2b, hor: 0xb56d8a, ground: 0x2e354a, leaf: 0x48536b, sun: 0xffa094, sunScale: 52,  sunY: 10,  sunX: -22, stars: 0.75, flower: 0x7688aa, flowerK: 0.8, cloud: 0.32, wind: 0.5, grass: 0.7, dirt: 0.5 },
+    play:    { top: 0x1d386b, hor: 0x72c4b8, ground: 0x3d7b5b, leaf: 0x469e72, sun: 0x7df6dd, sunScale: 68,  sunY: 54, sunX: 18,  stars: 0.25, flower: 0xd8ffff, flowerK: 1.8, cloud: 0.65, wind: 0.9, grass: 1.0, dirt: 0.8 },
+    autumn:  { top: 0x381648, hor: 0xd96f60, ground: 0x754347, leaf: 0xb84f68, sun: 0xff7085, sunScale: 88,  sunY: 18, sunX: 26,  stars: 0.45, flower: 0xffa4be, flowerK: 1.2, cloud: 0.50, wind: 1.6, grass: 0.8, dirt: 1.0 },
+    winter:  { top: 0x05081f, hor: 0x1a4884, ground: 0xc8ddf5, leaf: 0xd0e2f8, sun: 0x88f2ff, sunScale: 36,  sunY: 50, sunX: -16, stars: 1.0,  flower: 0xa8d8ff, flowerK: 1.4, cloud: 0.16, wind: 1.1, grass: 0.45, dirt: 0.0 },
+    release: { top: 0x1c0f42, hor: 0x7ee0ce, ground: 0x4e8d78, leaf: 0xdf84c4, sun: 0xebadff, sunScale: 140, sunY: 32, sunX: 0,   stars: 1.0,  flower: 0xffd2ec, flowerK: 2.2, cloud: 0.55, wind: 1.0, grass: 1.2, dirt: 0.4 },
+  };
+
+  const ACTIVE_PALETTE = isTwilight ? TWILIGHT_PALETTE : PALETTE;
   const toLinear = (h) => new THREE.Color(h);
   const cur = {
-    top: toLinear(PALETTE.dawn.top), hor: toLinear(PALETTE.dawn.hor), ground: toLinear(PALETTE.dawn.ground),
-    leaf: toLinear(PALETTE.dawn.leaf), sun: toLinear(PALETTE.dawn.sun), flower: toLinear(PALETTE.dawn.flower),
-    sunScale: PALETTE.dawn.sunScale, sunY: PALETTE.dawn.sunY, sunX: PALETTE.dawn.sunX, stars: PALETTE.dawn.stars, flowerK: PALETTE.dawn.flowerK,
-    cloud: PALETTE.dawn.cloud, wind: PALETTE.dawn.wind, grass: PALETTE.dawn.grass, dirt: PALETTE.dawn.dirt,
+    top: toLinear(ACTIVE_PALETTE.dawn.top), hor: toLinear(ACTIVE_PALETTE.dawn.hor), ground: toLinear(ACTIVE_PALETTE.dawn.ground),
+    leaf: toLinear(ACTIVE_PALETTE.dawn.leaf), sun: toLinear(ACTIVE_PALETTE.dawn.sun), flower: toLinear(ACTIVE_PALETTE.dawn.flower),
+    sunScale: ACTIVE_PALETTE.dawn.sunScale, sunY: ACTIVE_PALETTE.dawn.sunY, sunX: ACTIVE_PALETTE.dawn.sunX, stars: ACTIVE_PALETTE.dawn.stars, flowerK: ACTIVE_PALETTE.dawn.flowerK,
+    cloud: ACTIVE_PALETTE.dawn.cloud, wind: ACTIVE_PALETTE.dawn.wind, grass: ACTIVE_PALETTE.dawn.grass, dirt: ACTIVE_PALETTE.dawn.dirt,
   };
-  let tgt = PALETTE.dawn;
+  let tgt = ACTIVE_PALETTE.dawn;
   let tgtColors = {
     top: toLinear(tgt.top), hor: toLinear(tgt.hor), ground: toLinear(tgt.ground),
     leaf: toLinear(tgt.leaf), sun: toLinear(tgt.sun), flower: toLinear(tgt.flower),
@@ -157,9 +325,53 @@ export function createWorld(scene, camera, opts = {}) {
 
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uTop: { value: cur.top.clone() }, uHor: { value: cur.hor.clone() } },
+    uniforms: {
+      uTop: { value: cur.top.clone() },
+      uHor: { value: cur.hor.clone() },
+      uTwilight: { value: isTwilight ? 1.0 : 0.0 },
+      uTime: timeU,
+    },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 uTop; uniform vec3 uHor; varying vec3 vDir; void main(){ float h = clamp(vDir.y * 1.6 + 0.12, 0.0, 1.0); h = pow(h, 0.7); gl_FragColor = vec4(mix(uHor, uTop, h), 1.0); }',
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHor;
+      uniform float uTwilight;
+      uniform float uTime;
+      varying vec3 vDir;
+
+      void main() {
+        float h = clamp(vDir.y * 1.6 + 0.12, 0.0, 1.0);
+        h = pow(h, 0.7);
+        vec3 col = mix(uHor, uTop, h);
+
+        if (uTwilight > 0.01 && vDir.y > 0.04) {
+          // Shimmering Aurora Borealis curtains
+          float t = uTime * 0.28;
+          float x = vDir.x * 2.6;
+          float z = vDir.z * 2.6;
+
+          float wave1 = sin(x * 1.6 + z * 0.9 + t * 1.6) * 0.45;
+          float wave2 = cos(x * 1.1 - z * 1.5 - t * 1.3) * 0.45;
+          float wave = sin(x * 3.4 + wave1 * 2.2 + t) + cos(z * 2.8 + wave2 * 2.2 - t * 0.9);
+
+          float alt = smoothstep(0.06, 0.42, vDir.y) * (1.0 - smoothstep(0.72, 0.98, vDir.y));
+          float curtain1 = pow(clamp(0.5 + 0.5 * sin(x * 4.6 + wave * 1.4 + t * 1.5), 0.0, 1.0), 3.2);
+          float curtain2 = pow(clamp(0.5 + 0.5 * cos(z * 4.2 - wave * 1.6 - t * 1.2), 0.0, 1.0), 3.8);
+
+          vec3 auroraTeal = vec3(0.18, 0.88, 0.76);
+          vec3 auroraMint = vec3(0.32, 0.96, 0.58);
+          vec3 auroraViolet = vec3(0.72, 0.42, 0.98);
+
+          vec3 aurora = mix(auroraTeal, auroraMint, 0.5 + 0.5 * sin(x * 2.2 + t));
+          aurora = mix(aurora, auroraViolet, curtain2 * 0.75);
+
+          float intensity = (curtain1 * 0.78 + curtain2 * 0.68) * alt * uTwilight;
+          col += aurora * intensity * 0.92;
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(190, 32, 20), skyMat);
   dome.renderOrder = -10;
@@ -186,22 +398,140 @@ export function createWorld(scene, camera, opts = {}) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xffffff, size: 1.15, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false,
+    color: isTwilight ? 0xa8f0ff : 0xffffff, size: isTwilight ? 1.4 : 1.15, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false,
   }));
   stars.frustumCulled = false;
   stars.renderOrder = -8;
   scene.add(stars);
 
+  // Altered Light Constellations for Twilight Voyage
+  let constellationGroup = null;
+  let constellationLines = null;
+  let constellationNodes = null;
+
+  if (isTwilight) {
+    constellationGroup = new THREE.Group();
+    constellationGroup.renderOrder = -7.5;
+
+    const R = 146;
+    const constellationDefs = [
+      // 1. The Phoenix / Firebird (wings aloft)
+      {
+        center: [0.15, 0.55, -0.7],
+        nodes: [
+          [0, 0], [0.1, 0.12], [0.18, 0.22],
+          [-0.12, -0.05], [-0.26, -0.12],
+          [0.12, -0.15], [0.24, -0.22],
+          [-0.08, 0.15], [-0.18, 0.24],
+        ],
+        edges: [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [5, 6], [0, 7], [7, 8]],
+      },
+      // 2. The Celestial Hearth (W beacon)
+      {
+        center: [-0.65, 0.45, -0.45],
+        nodes: [
+          [-0.14, 0.08], [-0.07, -0.06], [0.0, 0.08], [0.07, -0.06], [0.14, 0.08],
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
+      },
+      // 3. The Lyra / Harp of Her Lullaby
+      {
+        center: [0.65, 0.48, -0.4],
+        nodes: [
+          [-0.08, 0.12], [0.08, 0.12], [0.1, -0.1], [-0.1, -0.1],
+          [0.0, 0.2],
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 4], [1, 4]],
+      },
+      // 4. The Lantern Bearer
+      {
+        center: [-0.25, 0.72, -0.4],
+        nodes: [
+          [0, 0.12], [0, 0.0], [0, -0.12],
+          [-0.1, 0.05], [0.1, 0.05],
+          [0.18, 0.16], [0.18, 0.08],
+        ],
+        edges: [[0, 1], [1, 2], [3, 1], [1, 4], [4, 5], [5, 6]],
+      },
+      // 5. The River of Souls (Celestial Arc)
+      {
+        center: [0.4, 0.65, 0.2],
+        nodes: [
+          [-0.2, -0.1], [-0.1, -0.04], [0.0, 0.02], [0.1, 0.06], [0.22, 0.08],
+        ],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4]],
+      },
+    ];
+
+    const linePoints = [];
+    const nodePoints = [];
+
+    for (const c of constellationDefs) {
+      const cx = c.center[0], cy = c.center[1], cz = c.center[2];
+      const star3D = [];
+      for (const [nx, ny] of c.nodes) {
+        let v = new THREE.Vector3(cx + nx, cy + ny, cz);
+        v.normalize().multiplyScalar(R);
+        star3D.push(v);
+        nodePoints.push(v.x, v.y, v.z);
+      }
+      for (const [i1, i2] of c.edges) {
+        const p1 = star3D[i1];
+        const p2 = star3D[i2];
+        linePoints.push(p1.x, p1.y, p1.z);
+        linePoints.push(p2.x, p2.y, p2.z);
+      }
+    }
+
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePoints, 3));
+    constellationLines = new THREE.LineSegments(
+      lineGeo,
+      new THREE.LineBasicMaterial({
+        color: 0x8be8ff,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+
+    const nodeGeo = new THREE.BufferGeometry();
+    nodeGeo.setAttribute('position', new THREE.Float32BufferAttribute(nodePoints, 3));
+    constellationNodes = new THREE.Points(
+      nodeGeo,
+      new THREE.PointsMaterial({
+        color: 0xc8ffff,
+        size: 3.4,
+        sizeAttenuation: false,
+        map: dotTexture(),
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+
+    constellationGroup.add(constellationLines);
+    constellationGroup.add(constellationNodes);
+    scene.add(constellationGroup);
+  }
+
   const cloudTex = cloudTexture();
   const CLOUDS = 9;
   const clouds = [];
+  const cloudMat = new THREE.MeshBasicMaterial({
+    map: cloudTex, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false, side: THREE.DoubleSide,
+  });
+  const cloudMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.375), cloudMat, CLOUDS);
+  cloudMesh.frustumCulled = false;
+  cloudMesh.renderOrder = -7;
+  scene.add(cloudMesh);
   for (let i = 0; i < CLOUDS; i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, fog: false }));
     const w = rand(70, 130);
-    s.scale.set(w, w * 0.375, 1);
-    s.renderOrder = -7;
-    clouds.push({ s, ox: rand(-140, 140), oy: rand(34, 70), oz: -rand(120, 175), vx: rand(0.2, 0.7) });
-    scene.add(s);
+    clouds.push({ w, ox: rand(-140, 140), oy: rand(34, 70), oz: -rand(120, 175), vx: rand(0.2, 0.7) });
   }
 
   const ridgeLayers = [
@@ -422,35 +752,260 @@ export function createWorld(scene, camera, opts = {}) {
     grass.setColorAt(i, col);
   }
 
-  const FLOWERS = coarse ? 300 : 520;
-  const flowerMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const flowers = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 1), flowerMat, FLOWERS);
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x4f8a3a, roughness: 1 });
-  const stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 1, 4);
-  stemGeo.translate(0, 0.5, 0);
-  const stems = new THREE.InstancedMesh(stemGeo, stemMat, FLOWERS);
-  flowers.frustumCulled = false;
-  stems.frustumCulled = false;
-  const palette = [0xff8fb1, 0xffe27a, 0xffffff, 0xb59bff, 0xff9a5a].map((h) => new THREE.Color(h));
-  for (let i = 0; i < FLOWERS; i++) flowers.setColorAt(i, palette[i % palette.length]);
-  scene.add(flowers, stems);
-  const flowerZ = new Float32Array(FLOWERS);
+  const WILDFLOWERS = coarse ? 380 : 640;
+  const uAct = { value: 0.0 };
+  const uPulse = { value: 0.0 };
+  const uStemColor = { value: new THREE.Color(0x385c44) };
+  const uCenterColor = { value: new THREE.Color(0xd0e6ff) };
 
-  function placeFlower(i, z) {
+  const wildflowerMat = new THREE.MeshStandardMaterial({
+    color: cur.flower.clone(),
+    roughness: 0.42,
+    metalness: 0.12,
+    side: THREE.DoubleSide,
+  });
+
+  wildflowerMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = timeU;
+    sh.uniforms.uWind = windU;
+    sh.uniforms.uAct = uAct;
+    sh.uniforms.uPulse = uPulse;
+    sh.uniforms.uStemColor = uStemColor;
+    sh.uniforms.uCenterColor = uCenterColor;
+    sh.uniforms.uFade = { value: 58 };
+
+    sh.vertexShader = `
+      attribute float aPart;
+      attribute vec4 aFlowerData;
+      uniform float uTime;
+      uniform float uWind;
+      uniform float uAct;
+      uniform float uPulse;
+      varying float vPart;
+      varying vec4 vFlowerData;
+      varying vec3 vWorldPos;
+    ` + sh.vertexShader
+      .replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vPart = aPart;
+        vFlowerData = aFlowerData;
+
+        float isAir = aFlowerData.x;
+        vec3 worldInst = vec3(instanceMatrix[3].x, instanceMatrix[3].y, instanceMatrix[3].z);
+
+        if (isAir > 0.5) {
+          if (aPart < 0.5) {
+            transformed = vec3(0.0);
+          } else {
+            transformed.y -= 0.45;
+            transformed.xyz *= 1.35;
+          }
+        }
+
+        // GROUNDED BLOSSOM SWAY & NOD
+        if (isAir < 0.5) {
+          float stemK = clamp(position.y / 0.45, 0.0, 1.0);
+          float sway = sin(uTime * 2.1 + worldInst.x * 0.45 + worldInst.z * 0.35 + aFlowerData.z) * uWind;
+          float swayZ = cos(uTime * 1.6 + worldInst.z * 0.4 + aFlowerData.z) * uWind * 0.6;
+
+          if (uAct < 0.5) {
+            // Dawn: delicate nodding under morning dew-drop
+            float nod = sin(uTime * 1.2 + aFlowerData.z) * 0.08;
+            transformed.x += nod * stemK;
+            transformed.y -= abs(nod) * 0.04 * stemK;
+          } else if (uAct < 1.5) {
+            // Play: cheerful bouncy sway
+            float bounce = sin(uTime * 3.2 + aFlowerData.z * 2.0) * 0.07;
+            transformed.x += (sway * 0.16 + bounce) * stemK;
+            transformed.z += swayZ * 0.12 * stemK;
+          } else if (uAct < 2.5) {
+            // Autumn: stiff dry rattle
+            float rattle = sin(uTime * 5.2 * uWind + aFlowerData.z * 4.0) * 0.07 * uWind;
+            transformed.x += (sway * 0.13 + rattle) * stemK;
+          } else if (uAct < 3.5) {
+            // Winter: rigid crystalline frost
+            transformed.x += sway * 0.03 * stemK;
+          } else {
+            // Release: gentle harmonic sway
+            transformed.x += sway * 0.14 * stemK;
+            transformed.z += swayZ * 0.14 * stemK;
+          }
+        }
+
+        // AIRBORNE & DRIFTING DYNAMICS
+        if (isAir > 0.5) {
+          if (uAct >= 3.5) {
+            // Release: Drifting sakura / cherry blossom petals swirling upward
+            float tCycle = fract(uTime * 0.22 + aFlowerData.z * 0.7);
+            float fadeScale = smoothstep(0.0, 0.12, tCycle) * (1.0 - smoothstep(0.82, 1.0, tCycle));
+            float liftY = tCycle * 8.5;
+            float swirlA = uTime * 1.6 + tCycle * 7.0 + aFlowerData.z * 6.28;
+            float swirlR = 0.9 + tCycle * 2.2 + sin(uTime * 1.8 + aFlowerData.w) * 0.35;
+
+            transformed.x += cos(swirlA) * swirlR;
+            transformed.y += liftY;
+            transformed.z += sin(swirlA) * swirlR;
+            transformed.xyz *= fadeScale;
+
+            // Tumbling flutter
+            float tumble = uTime * 3.8 + aFlowerData.z * 12.0;
+            float ct = cos(tumble), st = sin(tumble);
+            transformed.xz = mat2(ct, -st, st, ct) * transformed.xz;
+            transformed.yz = mat2(ct, -st, st, ct) * transformed.yz;
+          } else if (uAct >= 1.5 && uAct < 2.5) {
+            // Autumn: Rustling fallen maple leaves skittering along the ground
+            float gust = max(0.0, sin(uTime * 1.8 + worldInst.x * 0.25));
+            float skitter = sin(uTime * 7.5 + aFlowerData.z) * 0.18 * gust * uWind;
+            transformed.x += skitter + gust * 0.32 * uWind;
+            transformed.y += abs(sin(uTime * 8.0 + aFlowerData.z)) * 0.07 * gust;
+            transformed.z += cos(uTime * 6.0 + aFlowerData.z) * 0.08;
+          } else if (uAct >= 2.5 && uAct < 3.5) {
+            // Winter: Crystalline frost shards hovering and sparkling
+            float hoverY = sin(uTime * 1.4 + aFlowerData.z * 3.0) * 0.5 + 0.6;
+            float hoverX = cos(uTime * 1.0 + aFlowerData.z * 2.0) * 0.35;
+            transformed.y += hoverY;
+            transformed.x += hoverX;
+            float spin = uTime * 2.2 + aFlowerData.z * 6.0;
+            float cs = cos(spin), ss = sin(spin);
+            transformed.xz = mat2(cs, -ss, ss, cs) * transformed.xz;
+          } else if (uAct >= 0.5 && uAct < 1.5) {
+            // Play: fluttering summer petals
+            float floatY = sin(uTime * 1.6 + aFlowerData.z * 2.5) * 0.6 + 0.8;
+            float driftX = sin(uTime * 1.1 + aFlowerData.z) * 0.5;
+            transformed.y += floatY;
+            transformed.x += driftX;
+            float flip = sin(uTime * 3.5 + aFlowerData.z * 5.0);
+            transformed.y += flip * 0.06;
+          } else {
+            // Dawn: low dewy drift
+            float dewBob = sin(uTime * 1.3 + aFlowerData.z * 3.0) * 0.22 + 0.25;
+            transformed.y += dewBob;
+            transformed.x += cos(uTime * 0.7 + aFlowerData.z) * 0.12;
+          }
+        }
+
+        vWorldPos = (modelMatrix * (instanceMatrix * vec4(transformed, 1.0))).xyz;
+      `);
+
+    sh.fragmentShader = `
+      varying float vPart;
+      varying vec4 vFlowerData;
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      uniform float uAct;
+      uniform float uPulse;
+      uniform vec3 uStemColor;
+      uniform vec3 uCenterColor;
+      uniform float uFade;
+    ` + sh.fragmentShader
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        if (uFade > 0.0) {
+          float fd = length(vViewPosition);
+          float fk = 1.0 - smoothstep(uFade, uFade + 20.0, fd);
+          float hs = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          if (hs > fk) discard;
+        }`
+      )
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+
+        if (vPart < 0.5) {
+          diffuseColor.rgb = uStemColor * (0.8 + 0.35 * diffuseColor.rgb);
+        } else if (vPart > 1.5 && vPart < 2.5) {
+          if (uAct < 0.5) {
+            vec3 viewDir = normalize(vViewPosition);
+            float dewGlint = pow(max(0.0, dot(reflect(-viewDir, normal), vec3(0.4, 0.8, 0.4))), 10.0);
+            diffuseColor.rgb = mix(uCenterColor, vec3(1.0, 1.0, 1.0), dewGlint * 0.85) * 1.4;
+          } else if (uAct < 1.5) {
+            diffuseColor.rgb = uCenterColor;
+          } else if (uAct < 2.5) {
+            diffuseColor.rgb = uCenterColor;
+          } else if (uAct < 3.5) {
+            diffuseColor.rgb = vec3(1.25, 1.4, 1.7);
+          } else {
+            diffuseColor.rgb = uCenterColor;
+          }
+        } else if (vPart > 2.5) {
+          if (uAct < 2.5) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, uStemColor * 1.15, 0.35);
+          }
+        }
+
+        if (uAct >= 2.5 && uAct < 3.5) {
+          vec3 viewDir = normalize(vViewPosition);
+          vec3 halfVec = normalize(vec3(-0.4, 0.85, -0.3) + viewDir);
+          float nh = max(0.0, dot(normal, halfVec));
+          float specGlint = pow(nh, 24.0);
+          float n1 = sin(dot(vWorldPos.xz, vec2(17.1, 43.7)) + uTime * 4.5 + vFlowerData.z * 10.0);
+          float n2 = cos(dot(vWorldPos.xz, vec2(53.3, 21.9)) - uTime * 3.5);
+          float sparkleNoise = smoothstep(0.72, 1.0, n1 * n2);
+          float sparkle = (sparkleNoise * 2.2 + specGlint * 2.8);
+          diffuseColor.rgb += vec3(0.85, 1.15, 1.5) * sparkle;
+        }
+
+        if (uPulse > 0.01) {
+          diffuseColor.rgb += diffuseColor.rgb * uPulse * 1.7;
+        }
+      `);
+  };
+
+  const wildflowerGeo = createWildflowerGeometry();
+  const flowerData = new Float32Array(WILDFLOWERS * 4);
+  wildflowerGeo.setAttribute('aFlowerData', new THREE.InstancedBufferAttribute(flowerData, 4));
+
+  const wildflowers = new THREE.InstancedMesh(wildflowerGeo, wildflowerMat, WILDFLOWERS);
+  wildflowers.frustumCulled = false;
+  scene.add(wildflowers);
+  const wildflowerZ = new Float32Array(WILDFLOWERS);
+
+  function recolorWildflowers(act) {
+    const cfg = SEASON_CONFIG[act] || SEASON_CONFIG.dawn;
+    for (let i = 0; i < WILDFLOWERS; i++) {
+      const hex = cfg.colors[i % cfg.colors.length];
+      col.setHex(hex);
+      const jitter = 0.94 + 0.12 * (((i * 13) % 10) / 10);
+      col.multiplyScalar(jitter);
+      wildflowers.setColorAt(i, col);
+    }
+    if (wildflowers.instanceColor) wildflowers.instanceColor.needsUpdate = true;
+  }
+  recolorWildflowers('dawn');
+
+  function placeWildflower(i, z) {
+    const isAir = (i >= Math.floor(WILDFLOWERS * 0.72));
     const side = Math.random() < 0.5 ? -1 : 1;
-    const x = side * rand(1.4 * Math.max(lateral, 0.55), 20);
-    const h = rand(0.35, 0.8);
-    const y0 = GROUND_Y + groundH(x, z);
-    flowerZ[i] = z;
-    dummy.rotation.set(0, 0, 0);
-    dummy.position.set(x, y0 + h, z);
-    dummy.scale.setScalar(rand(0.8, 1.7));
+    wildflowerZ[i] = z;
+
+    const cfg = SEASON_CONFIG[curAct] || SEASON_CONFIG.dawn;
+    const hex = cfg.colors[i % cfg.colors.length];
+    col.setHex(hex);
+    col.multiplyScalar(0.94 + 0.12 * Math.random());
+    wildflowers.setColorAt(i, col);
+
+    const fIdx = i * 4;
+    flowerData[fIdx + 0] = isAir ? 1.0 : 0.0;
+    flowerData[fIdx + 1] = i % 4;
+    flowerData[fIdx + 2] = Math.random() * 6.28;
+    flowerData[fIdx + 3] = rand(0.6, 1.4);
+
+    if (isAir) {
+      const x = rand(-16, 16);
+      const groundAtPos = GROUND_Y + groundH(x, z);
+      const y = (curAct === 'autumn') ? groundAtPos + 0.04 : groundAtPos + rand(0.4, 2.5);
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(rand(-0.8, 0.8), Math.random() * 6.28, rand(-0.8, 0.8));
+      dummy.scale.setScalar(rand(0.85, 1.35));
+    } else {
+      const x = side * rand(1.3 * Math.max(lateral, 0.55), 22);
+      const y0 = GROUND_Y + groundH(x, z);
+      dummy.position.set(x, y0, z);
+      dummy.rotation.set(rand(-0.08, 0.08), Math.random() * 6.28, rand(-0.08, 0.08));
+      dummy.scale.setScalar(rand(0.85, 1.5));
+    }
     dummy.updateMatrix();
-    flowers.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, y0, z);
-    dummy.scale.set(1, h, 1);
-    dummy.updateMatrix();
-    stems.setMatrixAt(i, dummy.matrix);
+    wildflowers.setMatrixAt(i, dummy.matrix);
   }
 
   const BUTTERFLIES = 26;
@@ -596,9 +1151,12 @@ export function createWorld(scene, camera, opts = {}) {
   scene.add(house);
 
   function markDirty() {
-    for (const m of [trunks, crowns, pines, shrubs, rocks, grass, flowers, stems]) {
+    for (const m of [trunks, crowns, pines, shrubs, rocks, grass, wildflowers]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    if (wildflowers.geometry.attributes.aFlowerData) {
+      wildflowers.geometry.attributes.aFlowerData.needsUpdate = true;
     }
   }
 
@@ -607,7 +1165,7 @@ export function createWorld(scene, camera, opts = {}) {
     for (let i = 0; i < SHRUBS; i++) placeShrub(i, camZ + 10 - Math.random() * 110);
     for (let i = 0; i < ROCKS; i++) placeRock(i, camZ + 10 - Math.random() * 110);
     for (let i = 0; i < GRASS; i++) placeGrass(i, camZ + 6 - Math.random() * 68);
-    for (let i = 0; i < FLOWERS; i++) placeFlower(i, camZ + 10 - Math.random() * 120);
+    for (let i = 0; i < WILDFLOWERS; i++) placeWildflower(i, camZ + 10 - Math.random() * 120);
     for (const b of bf) {
       b.cx = rand(-14, 14);
       b.cz = camZ - rand(6, 50);
@@ -619,9 +1177,9 @@ export function createWorld(scene, camera, opts = {}) {
   function setAct(act, instant = false) {
     curAct = act;
     pond.visible = (act === 'play' || act === 'autumn');
-    if (act === 'play') pondMat.color.setHex(0x2e6587);
-    if (act === 'autumn') pondMat.color.setHex(0x42382e);
-    tgt = PALETTE[act];
+    if (act === 'play') pondMat.color.setHex(isTwilight ? 0x1f566b : 0x2e6587);
+    if (act === 'autumn') pondMat.color.setHex(isTwilight ? 0x3d263b : 0x42382e);
+    tgt = ACTIVE_PALETTE[act];
     tgtColors = {
       top: toLinear(tgt.top), hor: toLinear(tgt.hor), ground: toLinear(tgt.ground),
       leaf: toLinear(tgt.leaf), sun: toLinear(tgt.sun), flower: toLinear(tgt.flower),
@@ -629,7 +1187,12 @@ export function createWorld(scene, camera, opts = {}) {
     if (instant) {
       for (const k of Object.keys(tgtColors)) cur[k].copy(tgtColors[k]);
       for (const k of ['sunScale', 'sunY', 'sunX', 'stars', 'flowerK', 'cloud', 'wind', 'grass', 'dirt']) cur[k] = tgt[k];
+      const sc = SEASON_CONFIG[act] || SEASON_CONFIG.dawn;
+      uAct.value = sc.actIndex;
+      uStemColor.value.copy(sc.stemColor);
+      uCenterColor.value.copy(sc.centerColor);
     }
+    recolorWildflowers(act);
   }
 
   function placeSwing(z) {
@@ -688,23 +1251,42 @@ export function createWorld(scene, camera, opts = {}) {
     stars.position.copy(cam);
     stars.material.opacity = cur.stars * (0.85 + 0.15 * Math.sin(t * 1.3));
     stars.visible = cur.stars > 0.01;
+
+    if (constellationGroup) {
+      constellationGroup.position.copy(cam);
+      const pulseRate = 0.55 + 0.35 * Math.sin(t * 1.2);
+      constellationLines.material.opacity = (0.35 + 0.25 * pulseRate) * Math.max(0.4, cur.stars);
+      constellationNodes.material.opacity = (0.7 + 0.3 * Math.sin(t * 1.8)) * Math.max(0.4, cur.stars);
+    }
+
     scene.fog.color.copy(cur.hor);
     scene.background = null;
+
+    const sc = SEASON_CONFIG[curAct] || SEASON_CONFIG.dawn;
+    uAct.value += (sc.actIndex - uAct.value) * Math.min(1, dt * 3.5);
+    uStemColor.value.lerp(sc.stemColor, Math.min(1, dt * 2.8));
+    uCenterColor.value.lerp(sc.centerColor, Math.min(1, dt * 2.8));
+    uPulse.value = pulse;
 
     groundMat.color.copy(cur.ground);
     crownMat.color.copy(cur.leaf);
     grassMat.color.copy(cur.ground).multiplyScalar(1.12);
-    stemMat.color.copy(cur.ground).lerp(white, 0.1);
-    flowerMat.color.copy(cur.flower).multiplyScalar(cur.flowerK + (level >= 2 ? 0.45 : 0) + pulse * 1.6);
+    wildflowerMat.color.copy(cur.flower).multiplyScalar(cur.flowerK + (level >= 2 ? 0.45 : 0) + pulse * 1.6);
 
     for (let i = 0; i < clouds.length; i++) {
       const c = clouds[i];
       c.ox += c.vx * dt * (reduce ? 0.3 : 1);
       if (c.ox > 150) c.ox = -150;
-      c.s.position.set(cam.x + c.ox, cam.y + c.oy, cam.z + c.oz);
-      c.s.material.opacity += (cur.cloud - c.s.material.opacity) * Math.min(1, dt);
-      c.s.material.color.copy(tmpC.copy(cur.hor).lerp(white, 0.55));
+      dummy.position.set(cam.x + c.ox, cam.y + c.oy, cam.z + c.oz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(c.w, c.w, 1);
+      dummy.updateMatrix();
+      cloudMesh.setMatrixAt(i, dummy.matrix);
     }
+    cloudMesh.instanceMatrix.needsUpdate = true;
+    cloudMat.opacity += (cur.cloud - cloudMat.opacity) * Math.min(1, dt);
+    cloudMat.color.copy(tmpC.copy(cur.hor).lerp(white, 0.55));
+
     for (const L of ridgeLayers) {
       L.mesh.position.set(cam.x, GROUND_Y + L.lift, cam.z + L.z);
       L.mesh.material.color.copy(cur.ground).multiplyScalar(0.45).lerp(cur.hor, L.mix);
@@ -717,7 +1299,7 @@ export function createWorld(scene, camera, opts = {}) {
     dirty = recycle(shrubZ, SHRUBS, 10, 90, 30, placeShrub) || dirty;
     dirty = recycle(rockZ, ROCKS, 10, 90, 30, placeRock) || dirty;
     dirty = recycle(grassZ, GRASS, 6, 58, 8, placeGrass) || dirty;
-    dirty = recycle(flowerZ, FLOWERS, 8, 90, 30, placeFlower) || dirty;
+    dirty = recycle(wildflowerZ, WILDFLOWERS, 8, 90, 30, placeWildflower) || dirty;
     if (dirty) markDirty();
 
     const showBf = level >= 3 && curAct !== 'winter';

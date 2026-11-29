@@ -42,6 +42,13 @@ export class AudioEngine {
     this.musicVol = 1.0;
     this.voiceVol = 1.0;
     this.ducking = false;
+    this.combo = 0;
+    this.currentChord = PROGRESSIONS.dawn[0];
+    this.droneVoices = [];
+    this.droneGain = null;
+    this.droneFilter = null;
+    this.droneFormant = null;
+    this.droneLfo = null;
   }
 
   async start() {
@@ -105,6 +112,7 @@ export class AudioEngine {
       this.stems[name] = g;
     }
     this.startWind();
+    this.initHarmonicResonance();
 
     this.startTime = ctx.currentTime + 0.25;
     this.nextTime = this.startTime;
@@ -164,6 +172,114 @@ export class AudioEngine {
     lfo.start();
   }
 
+  initHarmonicResonance() {
+    const ctx = this.ctx;
+    this.droneGain = ctx.createGain();
+    this.droneGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+    // Warm resonant lowpass filter whose cutoff frequency and Q swell with combo
+    this.droneFilter = ctx.createBiquadFilter();
+    this.droneFilter.type = 'lowpass';
+    this.droneFilter.frequency.setValueAtTime(620, ctx.currentTime);
+    this.droneFilter.Q.setValueAtTime(1.8, ctx.currentTime);
+
+    // Vocal formant peaking filter for ethereal singing overtone presence
+    this.droneFormant = ctx.createBiquadFilter();
+    this.droneFormant.type = 'peaking';
+    this.droneFormant.frequency.setValueAtTime(1550, ctx.currentTime);
+    this.droneFormant.Q.setValueAtTime(2.6, ctx.currentTime);
+    this.droneFormant.gain.setValueAtTime(4.0, ctx.currentTime);
+
+    this.droneGain.connect(this.droneFilter);
+    this.droneFilter.connect(this.droneFormant);
+    this.droneFormant.connect(this.dry);
+    if (this.reverb) {
+      const droneVerb = ctx.createGain();
+      droneVerb.gain.value = 0.85;
+      this.droneFormant.connect(droneVerb).connect(this.reverb);
+    }
+
+    // Voice specs: [type, octaveOffset, semitoneOffset, detuneCents, gainVal]
+    // Fundamental root, choral 5th, octave overtones, and celestial singing overtones
+    const voiceSpecs = [
+      { type: 'sine', oct: 1, semi: 0, detune: -4, gain: 0.16 },
+      { type: 'triangle', oct: 1, semi: 0, detune: 5, gain: 0.10 },
+      { type: 'sine', oct: 1, semi: 7, detune: 2, gain: 0.14 },
+      { type: 'sine', oct: 2, semi: 0, detune: -2, gain: 0.09 },
+      { type: 'sine', oct: 2, semi: 7, detune: 4, gain: 0.08 },
+      { type: 'sine', oct: 2, semi: 4, detune: -3, gain: 0.07 },
+    ];
+
+    const chord = this.currentChord || PROGRESSIONS.dawn[0];
+    const rootMidi = chord[0];
+
+    this.droneVoices = voiceSpecs.map((spec) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = spec.type;
+      const note = rootMidi + spec.oct * 12 + spec.semi;
+      osc.frequency.setValueAtTime(midi(note), ctx.currentTime);
+      osc.detune.setValueAtTime(spec.detune, ctx.currentTime);
+      g.gain.setValueAtTime(spec.gain, ctx.currentTime);
+      osc.connect(g).connect(this.droneGain);
+      osc.start();
+      return { osc, spec, gain: g };
+    });
+
+    // Slow organic LFO modulating formant slightly for choral breathing effect
+    const lfo = ctx.createOscillator();
+    lfo.frequency.setValueAtTime(0.18, ctx.currentTime);
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(90, ctx.currentTime);
+    lfo.connect(lfoGain).connect(this.droneFormant.frequency);
+    lfo.start();
+    this.droneLfo = lfo;
+  }
+
+  setCombo(combo) {
+    this.combo = combo;
+    if (!this.ctx || !this.droneGain) return;
+    const now = this.ctx.currentTime;
+    const isMuted = this.muted;
+
+    if (combo < 3) {
+      // Below 3: crossfade out smoothly to near silence
+      this.droneGain.gain.setTargetAtTime(0.0001, now, 0.45);
+      this.droneFilter.frequency.setTargetAtTime(580, now, 0.5);
+    } else {
+      // combo >= 3: crossfade in ethereal overtone choir
+      // Intensity swells with combo count: combo 3 is ~0.17, combo 8+ reaches 1.0+
+      const intensity = Math.min(1.0, (combo - 2) / 6.0);
+
+      // Volume swells with combo count
+      const targetVol = isMuted ? 0.0001 : (0.13 + 0.22 * intensity) * this.musicVol;
+      this.droneGain.gain.setTargetAtTime(targetVol, now, 0.35);
+
+      // Harmonic brightness swells with combo count:
+      // Filter cutoff opens from ~680 Hz at combo 3 up to 2800 Hz at high combo
+      const cutoff = 680 + 2150 * Math.pow(intensity, 1.15);
+      this.droneFilter.frequency.setTargetAtTime(cutoff, now, 0.3);
+      this.droneFilter.Q.setTargetAtTime(1.8 + 2.5 * intensity, now, 0.3);
+
+      // Vocal formant presence brightens
+      const formantFreq = 1400 + 900 * intensity;
+      const formantBoost = 4.0 + 8.5 * intensity;
+      this.droneFormant.frequency.setTargetAtTime(formantFreq, now, 0.3);
+      this.droneFormant.gain.setTargetAtTime(formantBoost, now, 0.3);
+    }
+  }
+
+  updateResonancePitches(t = 0) {
+    if (!this.ctx || !this.droneVoices.length || !this.currentChord) return;
+    const rootMidi = this.currentChord[0];
+    const when = t > 0 ? t : this.ctx.currentTime + 0.01;
+    for (const v of this.droneVoices) {
+      const note = rootMidi + v.spec.oct * 12 + v.spec.semi;
+      const freq = midi(note);
+      v.osc.frequency.setTargetAtTime(freq, when, 0.55);
+    }
+  }
+
   setStems(levels) {
     Object.assign(this.targets, levels);
   }
@@ -181,6 +297,9 @@ export class AudioEngine {
     const duckMult = this.ducking ? 0.62 : 1.0;
     const target = this.muted ? 0.0001 : this.MASTER * this.musicVol * duckMult;
     this.master.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+    if (this.droneGain) {
+      this.setCombo(this.combo);
+    }
   }
 
   setMusicVolume(v) {
@@ -460,6 +579,11 @@ export class AudioEngine {
     const chord = PROGRESSIONS[act][bar % 4];
     const lv = this.targets;
 
+    if (this.currentChord !== chord) {
+      this.currentChord = chord;
+      this.updateResonancePitches(t);
+    }
+
     if (s === 0 && bar !== this.lastBar) {
       this.lastBar = bar;
       const delay = Math.max(0, (t - this.ctx.currentTime) * 1000);
@@ -651,6 +775,14 @@ export class AudioEngine {
     this.running = false;
     clearInterval(this.timer);
     clearInterval(this.smoother);
+    if (this.droneVoices) {
+      for (const v of this.droneVoices) {
+        try { v.osc.stop(); } catch (e) {}
+      }
+    }
+    if (this.droneLfo) {
+      try { this.droneLfo.stop(); } catch (e) {}
+    }
     if (this.ctx) this.ctx.close();
   }
 }
