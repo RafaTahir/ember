@@ -646,6 +646,50 @@ export function createWorld(scene, camera, opts = {}) {
     clouds.push({ w, ox: rand(-140, 140), oy: rand(34, 70), oz: -rand(120, 175), vx: rand(0.2, 0.7) });
   }
 
+  // Low-lying valley mist wisps drifting through trees and terrain hollows
+  const MIST_COUNT = 8;
+  const mistPlanes = [];
+  const mistMat = new THREE.MeshBasicMaterial({
+    map: cloudTex, color: 0xffffff, transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const mistMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.4), mistMat, MIST_COUNT);
+  mistMesh.frustumCulled = false;
+  scene.add(mistMesh);
+  for (let i = 0; i < MIST_COUNT; i++) {
+    const w = rand(24, 44);
+    mistPlanes.push({
+      w, ox: rand(-30, 30), oy: rand(0.6, 2.2), oz: -rand(15, 95), vx: rand(0.3, 0.8), ph: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Celestial shooting stars / meteor streaks across the night/dawn sky
+  const SHOOTING_STARS = 3;
+  const shootingStarGeo = new THREE.BufferGeometry();
+  const ssPos = new Float32Array(SHOOTING_STARS * 2 * 3);
+  const ssCol = new Float32Array(SHOOTING_STARS * 2 * 3);
+  shootingStarGeo.setAttribute('position', new THREE.BufferAttribute(ssPos, 3));
+  shootingStarGeo.setAttribute('color', new THREE.BufferAttribute(ssCol, 3));
+  const shootingStarMat = new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const shootingStarMesh = new THREE.LineSegments(shootingStarGeo, shootingStarMat);
+  shootingStarMesh.frustumCulled = false;
+  scene.add(shootingStarMesh);
+
+  const shootingStars = [];
+  for (let i = 0; i < SHOOTING_STARS; i++) {
+    shootingStars.push({
+      active: false,
+      timer: 0,
+      duration: 0.65,
+      delay: rand(3.5, 9.0),
+      head: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      length: 14.0,
+      speed: 92.0,
+    });
+  }
+
   // Ambient seasonal weather particle system (pollen motes, autumn leaves, winter snow, release embers)
   const WEATHER_COUNT = 340;
   const weatherPos = new Float32Array(WEATHER_COUNT * 3);
@@ -1148,8 +1192,11 @@ export function createWorld(scene, camera, opts = {}) {
       transformed.y *= (0.55 + 0.9 * fract(sin(instanceMatrix[3].x * 12.9 + instanceMatrix[3].z * 78.2) * 43758.5)) * uGrass;
       transformed.x *= 1.0;
       float gs = sin(uTime * 1.7 + instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.38);
+      float gustWave = sin(uTime * 2.2 - instanceMatrix[3].z * 0.08 + instanceMatrix[3].x * 0.04);
+      float gust = smoothstep(0.4, 0.95, gustWave) * 0.28 * uWind * position.y;
       transformed.x += gs * 0.22 * position.y * position.y * uWind * 2.2;
-      transformed.z += cos(uTime * 1.3 + instanceMatrix[3].z * 0.5) * 0.12 * position.y * position.y * uWind * 2.2;
+      transformed.z += (cos(uTime * 1.3 + instanceMatrix[3].z * 0.5) * 0.12 * position.y * position.y * uWind * 2.2) + (gust * 1.2);
+      transformed.y -= gust * 0.22;
       vec2 dGrass = instanceMatrix[3].xz - uLanternPos.xz;
       float dGDist = length(dGrass);
       float wakeRadius = max(3.8, uWarmthAura * 1.35);
@@ -1875,6 +1922,91 @@ export function createWorld(scene, camera, opts = {}) {
     cloudMesh.instanceMatrix.needsUpdate = true;
     cloudMat.opacity += (cur.cloud - cloudMat.opacity) * Math.min(1, dt);
     cloudMat.color.copy(tmpC.copy(cur.hor).lerp(white, 0.55));
+
+    // Update low-lying valley mist wisps drifting through tree hollows
+    const targetMistOp = (curAct === 'autumn' ? 0.38 : curAct === 'dawn' ? 0.28 : curAct === 'winter' ? 0.22 : 0.08);
+    mistMat.opacity += (targetMistOp - mistMat.opacity) * Math.min(1, dt * 1.5);
+    mistMat.color.copy(tmpC.copy(cur.hor).lerp(white, 0.48));
+    if (mistMat.opacity > 0.01) {
+      for (let i = 0; i < MIST_COUNT; i++) {
+        const mp = mistPlanes[i];
+        mp.ox += mp.vx * dt * (reduce ? 0.3 : 1.0);
+        if (mp.ox > 45) mp.ox = -45;
+        const mx = cam.x + mp.ox;
+        let mz = cam.z + mp.oz;
+        if (mz > cam.z + 10) mp.oz -= 90;
+        mz = cam.z + mp.oz;
+        const my = GROUND_Y + groundH(mx, mz) + mp.oy + Math.sin(t * 0.8 + mp.ph) * 0.32;
+        dummy.position.set(mx, my, mz);
+        dummy.rotation.set(-0.25, Math.sin(mp.ph + t * 0.1) * 0.3, 0);
+        dummy.scale.set(mp.w, mp.w * 0.35, 1);
+        dummy.updateMatrix();
+        mistMesh.setMatrixAt(i, dummy.matrix);
+      }
+      mistMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Update shooting stars streaking across the celestial dome
+    const canShoot = cur.stars > 0.15 || curAct === 'dawn' || curAct === 'release';
+    for (let s = 0; s < SHOOTING_STARS; s++) {
+      const ss = shootingStars[s];
+      const s6 = s * 6;
+      if (!ss.active) {
+        if (canShoot) {
+          ss.delay -= dt;
+          if (ss.delay <= 0) {
+            ss.active = true;
+            ss.timer = 0;
+            ss.duration = rand(0.5, 0.85);
+            ss.speed = rand(75, 105);
+            ss.length = rand(12, 18);
+            const startAng = rand(-1.4, 1.4);
+            const startElevation = rand(45, 95);
+            ss.head.set(
+              cam.x + Math.sin(startAng) * 110,
+              cam.y + startElevation,
+              cam.z - rand(60, 130)
+            );
+            const downAng = rand(-0.35, -0.65);
+            const dirX = (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 0.85);
+            ss.dir.set(dirX, downAng, rand(-0.3, 0.3)).normalize();
+          }
+        }
+        ssPos[s6] = ssPos[s6 + 1] = ssPos[s6 + 2] = 0;
+        ssPos[s6 + 3] = ssPos[s6 + 4] = ssPos[s6 + 5] = 0;
+        ssCol[s6] = ssCol[s6 + 1] = ssCol[s6 + 2] = 0;
+        ssCol[s6 + 3] = ssCol[s6 + 4] = ssCol[s6 + 5] = 0;
+      } else {
+        ss.timer += dt;
+        const prog = ss.timer / ss.duration;
+        if (prog >= 1.0) {
+          ss.active = false;
+          ss.delay = rand(4.5, 12.0);
+        } else {
+          ss.head.addScaledVector(ss.dir, ss.speed * dt);
+          const tail = ss.head.clone().addScaledVector(ss.dir, -ss.length);
+
+          ssPos[s6] = ss.head.x;
+          ssPos[s6 + 1] = ss.head.y;
+          ssPos[s6 + 2] = ss.head.z;
+
+          ssPos[s6 + 3] = tail.x;
+          ssPos[s6 + 4] = tail.y;
+          ssPos[s6 + 5] = tail.z;
+
+          const fade = Math.sin(prog * Math.PI);
+          ssCol[s6] = 1.0 * fade;
+          ssCol[s6 + 1] = 0.95 * fade;
+          ssCol[s6 + 2] = 0.82 * fade;
+
+          ssCol[s6 + 3] = 0.6 * fade;
+          ssCol[s6 + 4] = 0.75 * fade;
+          ssCol[s6 + 5] = 1.0 * fade;
+        }
+      }
+    }
+    shootingStarGeo.attributes.position.needsUpdate = true;
+    shootingStarGeo.attributes.color.needsUpdate = true;
 
     // Update seasonal airborne weather particles
     const camZ = cam.z;
